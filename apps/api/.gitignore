@@ -1,0 +1,47 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.js
+.yarn/install-state.gz
+
+# testing
+/coverage
+
+# e2e (Playwright)
+/e2e/.artifacts/
+/e2e/screenshots/
+/test-results/
+/playwright-report/
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# local env files
+.env*.local
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+.env*
+# ...trừ template không chứa secret. Không có dòng này thì apps/api/.env.example
+# bị .env* nuốt và không commit được (regression từ lúc chuyển web/ -> apps/api/;
+# root .gitignore + apps/mobile + contracts đều đã có negation tương ứng).
+!.env.example

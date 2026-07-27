@@ -1,0 +1,10 @@
+{
+  "name": "veyapay",
+  "private": true,
+  "scripts": {
+    "dev:api": "npm --prefix apps/api run dev",
+    "dev:mobile": "npm --prefix apps/mobile run start",
+    "build:api": "npm --prefix apps/api run build",
+    "typecheck": "npm --prefix apps/api run typecheck && npm --prefix apps/mobile run typecheck"
+  }
+}

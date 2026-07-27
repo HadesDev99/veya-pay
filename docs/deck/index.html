@@ -1,0 +1,445 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VeyaPay - ARC Hackathon Deck</title>
+  <style>
+    :root {
+      --ink: #0f172a;
+      --muted: #5f6b7e;
+      --line: #dbe3ef;
+      --paper: #ffffff;
+      --wash: #f4f7fc;
+      --blue: #2446e8;
+      --blue-dark: #1632b8;
+      --blue-soft: #edf2ff;
+      --green: #16845b;
+      --green-soft: #eaf8f1;
+      --amber: #a35a00;
+      --amber-soft: #fff5df;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: #d9e0ea; color: var(--ink); }
+    body { font-family: Arial, Helvetica, sans-serif; }
+
+    @page { size: 13.333333in 7.5in; margin: 0; }
+
+    .slide {
+      width: 13.333333in;
+      height: 7.5in;
+      overflow: hidden;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      padding: 0.55in 0.68in 0.46in;
+      background: var(--paper);
+      break-after: page;
+      page-break-after: always;
+    }
+
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .slide.dark { color: white; background: #101a3d; }
+    .slide.wash { background: var(--wash); }
+
+    .body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+
+    .eyebrow {
+      color: var(--blue);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+    }
+
+    .dark .eyebrow { color: #9eb0ff; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { max-width: 9.7in; font-size: 54px; line-height: 1.02; letter-spacing: -0.045em; }
+    h2 { max-width: 10.6in; margin-top: 12px; font-size: 38px; line-height: 1.08; letter-spacing: -0.035em; }
+    h3 { font-size: 19px; line-height: 1.22; letter-spacing: -0.015em; }
+    .lede { max-width: 9.5in; margin-top: 18px; color: var(--muted); font-size: 20px; line-height: 1.45; }
+    .dark .lede { color: #c6cfea; }
+    .accent { color: var(--blue); }
+    .dark .accent { color: #b6c3ff; }
+
+    .topbar, .footer { display: flex; align-items: center; justify-content: space-between; }
+    .topbar { min-height: 26px; }
+    .wordmark { font-size: 21px; font-weight: 750; letter-spacing: -0.03em; }
+    .wordmark span { color: var(--blue); }
+    .dark .wordmark span { color: #9eb0ff; }
+    .meta { color: var(--muted); font-size: 12px; letter-spacing: 0.05em; }
+    .dark .meta { color: #9aa8d2; }
+
+    .footer {
+      margin-top: auto;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: #7b8799;
+      font-size: 11px;
+    }
+    .dark .footer { border-color: #33416c; color: #93a1cc; }
+
+    .cover-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 0.55in;
+      align-items: center;
+      flex: 1;
+      padding-bottom: 0.2in;
+    }
+    .cover h1 { font-size: 61px; }
+    .cover .lede { max-width: 6.7in; }
+    .boundary {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      margin-top: 26px;
+      padding: 9px 13px;
+      border: 1px solid #415184;
+      border-radius: 999px;
+      color: #d7def7;
+      font-size: 12px;
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #53d39b; }
+
+    /* Figma frames are 390x914 and carry a spec caption strip at the bottom.
+       aspect-ratio 390/844 + overflow hidden trims it without touching the file. */
+    .phone {
+      overflow: hidden;
+      aspect-ratio: 390 / 844;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: white;
+      box-shadow: 0 14px 34px rgba(15, 23, 42, 0.10);
+    }
+    .phone img { display: block; width: 100%; }
+    .dark .phone { border-color: #3d4d80; box-shadow: 0 26px 64px rgba(4, 10, 32, 0.5); }
+    .cover-phone { height: 5.3in; margin: 0 auto; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 28px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+    .card { padding: 23px; border: 1px solid var(--line); border-radius: 17px; background: white; }
+    .wash .card { background: rgba(255,255,255,0.86); }
+    .card p { margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.48; }
+    .number { color: var(--blue); font-size: 12px; font-weight: 700; letter-spacing: 0.12em; }
+    .big-stat { margin-top: 10px; font-size: 39px; font-weight: 760; letter-spacing: -0.04em; }
+
+    .two-col { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 22px; margin-top: 26px; }
+    .col { padding: 23px; border: 1px solid var(--line); border-radius: 17px; background: white; }
+    .wash .col { background: rgba(255,255,255,0.86); }
+    .plain { margin: 15px 0 0; padding-left: 19px; color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+    .plain li { margin-top: 9px; }
+    .plain li:first-child { margin-top: 0; }
+    .caveat { margin-top: 14px; padding: 11px 13px; border-radius: 11px; background: var(--blue-soft); color: var(--blue-dark); font-size: 13px; line-height: 1.42; }
+
+    .split { display: grid; grid-template-columns: 0.92fr 1.08fr; gap: 34px; flex: 1; align-items: center; }
+    .old-new { display: grid; grid-template-columns: 1fr 70px 1fr; align-items: stretch; margin-top: 28px; }
+    .old-new .pane { padding: 27px; border: 1px solid var(--line); border-radius: 18px; }
+    .old-new .arrow { display: grid; place-items: center; color: var(--blue); font-size: 28px; }
+    .address { margin-top: 22px; padding: 17px; border-radius: 12px; background: #f0f2f6; color: #8892a1; font-family: monospace; font-size: 16px; }
+    .alias { margin-top: 22px; padding: 17px; border-radius: 12px; background: var(--blue-soft); color: var(--blue-dark); font-size: 18px; font-weight: 700; }
+
+    .screens { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 20px; }
+    .screen { display: flex; flex-direction: column; padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: white; }
+    .wash .screen { background: rgba(255,255,255,0.86); }
+    .screen .badge { align-self: flex-start; padding: 6px 9px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); font-size: 11px; font-weight: 700; }
+    .screen h3 { margin-top: 12px; }
+    .screen .phone { height: 3.4in; margin: 15px auto 0; }
+    .screen .result { margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--green); font-size: 12px; font-weight: 700; }
+
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr 46px 1fr 46px 1fr;
+      align-items: center;
+      margin-top: 33px;
+    }
+    .flow-box { min-height: 262px; padding: 23px; border: 1px solid var(--line); border-radius: 18px; background: white; }
+    .flow-box ul { margin: 17px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .flow-box li { margin-top: 5px; }
+    .flow-arrow { text-align: center; color: var(--blue); font-size: 25px; }
+    .chip { display: inline-flex; margin-top: 16px; padding: 6px 9px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 11px; font-weight: 700; }
+
+    .guardrails { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 26px; }
+    .guard { display: grid; grid-template-columns: 38px 1fr; gap: 14px; padding: 19px; border: 1px solid var(--line); border-radius: 15px; background: white; }
+    .guard .icon { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 10px; background: var(--blue-soft); color: var(--blue); font-weight: 800; }
+    .guard p { margin-top: 5px; color: var(--muted); font-size: 13px; line-height: 1.42; }
+    .disclosure { max-width: 11.4in; margin-top: 20px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+    .proof-table { margin-top: 26px; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+    .proof-row { display: grid; grid-template-columns: 1.2fr 0.9fr 0.7fr; align-items: center; min-height: 70px; padding: 0 22px; border-top: 1px solid var(--line); background: white; }
+    .proof-row:first-child { border-top: 0; }
+    .proof-label { font-weight: 700; }
+    .hash { color: var(--muted); font-family: monospace; font-size: 12px; }
+    .success { justify-self: end; padding: 7px 10px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: 11px; font-weight: 700; }
+
+    .lanes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 28px; }
+    .lane { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; background: white; }
+    .lane-head { padding: 16px 20px; font-size: 13px; font-weight: 750; }
+    .lane.live .lane-head { color: var(--green); background: var(--green-soft); }
+    .lane.lab .lane-head { color: var(--amber); background: var(--amber-soft); }
+    .lane.roadmap .lane-head { color: var(--blue); background: var(--blue-soft); }
+    .lane ul { min-height: 218px; margin: 0; padding: 18px 20px 18px 38px; color: var(--muted); font-size: 14px; line-height: 1.68; }
+
+    .roadmap-line { display: grid; grid-template-columns: repeat(3, 1fr); gap: 23px; margin-top: 34px; }
+    .phase { position: relative; padding-top: 24px; border-top: 3px solid var(--line); }
+    .phase.now { border-color: var(--blue); }
+    .phase .pin { position: absolute; top: -8px; left: 0; width: 13px; height: 13px; border: 3px solid white; border-radius: 50%; background: #aab4c4; box-shadow: 0 0 0 1px #aab4c4; }
+    .phase.now .pin { background: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+    .phase p { margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+    .status { margin-top: 32px; padding: 20px 24px 22px; border: 1px solid #33416c; border-radius: 17px; background: rgba(255, 255, 255, 0.045); }
+    .status-head { display: flex; align-items: baseline; justify-content: space-between; }
+    .status-head strong { font-size: 19px; letter-spacing: -0.02em; }
+    .status-head span { color: #9aa8d2; font-size: 13px; }
+    .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; margin-top: 16px; }
+    .status-grid p { margin-top: 9px; color: #b8c2df; font-size: 13px; line-height: 1.45; }
+    .tag { display: inline-flex; padding: 4px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+    .tag.done { background: rgba(83, 211, 155, 0.16); color: #7ee0b0; }
+    .tag.review { background: rgba(255, 209, 102, 0.16); color: #ffd166; }
+    .tag.left { background: rgba(158, 176, 255, 0.16); color: #9eb0ff; }
+
+    a { color: inherit; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <section class="slide dark cover">
+    <div class="topbar">
+      <div class="wordmark"><span>Veya</span>Pay</div>
+      <div class="meta">ARC HACKATHON · 2026</div>
+    </div>
+    <div class="cover-grid">
+      <div>
+        <div class="eyebrow">USDC payments on Arc Testnet</div>
+        <h1>Send USDC before the recipient has a wallet.</h1>
+        <p class="lede">Send to an email or a @username. If the recipient has no wallet yet, the USDC waits in an onchain escrow until they sign in and claim it.</p>
+        <div class="boundary"><span class="dot"></span> Custodial demo · Arc Testnet · test USDC</div>
+      </div>
+      <div class="phone cover-phone"><img src="img/home-funded.png" alt="VeyaPay home screen showing a test USDC balance on Arc Testnet" /></div>
+    </div>
+    <div class="footer"><span>Test USDC only. No real money moves in this build.</span><span>01</span></div>
+  </section>
+
+  <section class="slide wash">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">THE PROBLEM</div></div>
+    <div class="split">
+      <div>
+        <div class="eyebrow">What a transfer asks for first</div>
+        <h2>“What is your wallet address?”</h2>
+        <p class="lede">Most of the time the sender only has an email. Asking for an address first means the recipient has to pick a wallet, work out the network and copy a string back, all before any money moves.</p>
+      </div>
+      <div class="old-new">
+        <div class="pane">
+          <div class="number">TODAY</div>
+          <h3 style="margin-top:14px">Address first</h3>
+          <div class="address">0x71a4...b92F</div>
+          <p style="margin-top:17px;color:var(--muted);font-size:14px;line-height:1.48">Install a wallet, find the right network, copy the address back, then wait for the sender to check it.</p>
+        </div>
+        <div class="arrow">→</div>
+        <div class="pane">
+          <div class="number">VEYAPAY</div>
+          <h3 style="margin-top:14px">Payment first</h3>
+          <div class="alias">l***@example.com</div>
+          <p style="margin-top:17px;color:var(--muted);font-size:14px;line-height:1.48">The sender pays now. The recipient signs in and gets a wallet at the moment they claim.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>A payment should not wait on wallet setup.</span><span>02</span></div>
+  </section>
+
+  <section class="slide">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">WHO IT IS FOR</div></div>
+    <div class="body">
+      <div class="eyebrow">Where this actually shows up</div>
+      <h2>Someone is paying a person who has never held USDC.</h2>
+      <div class="two-col">
+        <div class="col">
+          <div class="number">THE SENDER</div>
+          <ul class="plain">
+            <li>Paying a collaborator in another country</li>
+            <li>An organizer paying out a prize, grant or bounty</li>
+            <li>A small team sending USDC without collecting addresses first</li>
+          </ul>
+          <div class="number" style="margin-top:22px">THE RECIPIENT</div>
+          <ul class="plain">
+            <li>Would rather share a name than an 0x address</li>
+            <li>Has never had a wallet on Arc</li>
+            <li>Already has a wallet and wants the money to land there</li>
+          </ul>
+        </div>
+        <div class="col">
+          <div class="number">WHAT IS ACTUALLY NEW</div>
+          <p class="caveat">Peer to peer payments, social login, smart accounts and escrow all exist already. The combination is what we are claiming.</p>
+          <ul class="plain">
+            <li>The payment is committed before the recipient has a wallet</li>
+            <li>The email that routes it never appears onchain</li>
+            <li>The recipient picks or creates the destination at claim time</li>
+            <li>Expired money goes back to the sender, decided by the contract</li>
+            <li>A known recipient gets a direct transfer with no escrow in the way</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Prizes, grants, contributor payments and small cross-border payouts.</span><span>03</span></div>
+  </section>
+
+  <section class="slide wash">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">HOW IT WORKS</div></div>
+    <div class="body">
+      <div class="eyebrow">Two layers, kept apart on purpose</div>
+      <h2>Contact details stay in the database. Only the money goes onchain.</h2>
+      <div class="grid-3">
+        <div class="card">
+          <div class="number">01 · RESOLVE</div>
+          <div class="big-stat">@name</div>
+          <h3>Registered recipient</h3>
+          <p>The app looks up the handle and shows the real destination address, signed and short-lived, before the sender confirms.</p>
+        </div>
+        <div class="card">
+          <div class="number">02 · HOLD</div>
+          <div class="big-stat">Escrow</div>
+          <h3>New email recipient</h3>
+          <p>The USDC goes into the ClaimEscrow contract. The email stays encrypted in the database and never reaches the chain.</p>
+        </div>
+        <div class="card">
+          <div class="number">03 · CLAIM</div>
+          <div class="big-stat">Sign in</div>
+          <h3>Recipient gets a wallet</h3>
+          <p>The recipient proves the email the payment was sent to, gets a smart account at a fixed address, and claims once.</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Direct transfer when the recipient is known. Escrow only when they are not.</span><span>04</span></div>
+  </section>
+
+  <section class="slide">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">THE APP</div></div>
+    <div class="body">
+      <h2 style="margin-top:0">Three paths, each one ending in a receipt.</h2>
+      <div class="screens">
+        <div class="screen">
+          <span class="badge">DIRECT</span>
+          <h3>Send to @username</h3>
+          <div class="phone"><img src="img/send-review.png" alt="Review screen showing amount, recipient handle and a verified wallet address" /></div>
+          <div class="result">✓ Destination shown before you send</div>
+        </div>
+        <div class="screen">
+          <span class="badge">CLAIM</span>
+          <h3>Send to a new email</h3>
+          <div class="phone"><img src="img/claim-invitation.png" alt="Claim invitation showing amount waiting, redacted email and expiry" /></div>
+          <div class="result">✓ Recipient started with no wallet</div>
+        </div>
+        <div class="screen">
+          <span class="badge">REFUND</span>
+          <h3>Get an expired payment back</h3>
+          <div class="phone"><img src="img/refund-confirm.png" alt="Refund confirmation showing the payment returns to the sending wallet" /></div>
+          <div class="result">✓ Returns to the original sender</div>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Product screens, checked one to one against the iOS build on 26 July. Every path ends in a transaction you can open on Arcscan.</span><span>05</span></div>
+  </section>
+
+  <section class="slide wash">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">ONCHAIN PROOF</div></div>
+    <div class="body">
+      <div class="eyebrow">Every link here opens on Arcscan</div>
+      <h2>Receipts from real runs.</h2>
+      <div class="proof-table">
+        <div class="proof-row"><div><div class="proof-label">Direct transfer to @username</div><div style="margin-top:5px;color:var(--muted);font-size:12px">Arc Testnet</div></div><a class="hash" href="https://testnet.arcscan.app/tx/0x5039603fa2ee45725f0f0922f804350988b0be8723b0c8d5fad9194fdb628662">0x503960…628662 ↗</a><div class="success">SUCCESS</div></div>
+        <div class="proof-row"><div><div class="proof-label">Email escrow settled</div><div style="margin-top:5px;color:var(--muted);font-size:12px">ClaimEscrow</div></div><a class="hash" href="https://testnet.arcscan.app/tx/0xd77cab52a588f78df618c039aee12d65fd78a8452e1e2c80e7fa1c09482a1738">0xd77cab…2a1738 ↗</a><div class="success">SUCCESS</div></div>
+        <div class="proof-row"><div><div class="proof-label">Expired claim refunded</div><div style="margin-top:5px;color:var(--muted);font-size:12px">Paid back to the original sender</div></div><a class="hash" href="https://testnet.arcscan.app/tx/0x88b5bee75ab1aeef37ef68ee550fa4f55e7230469f9edbfe94ebf22fadd79dd0">0x88b5be…79dd0 ↗</a><div class="success">SUCCESS</div></div>
+        <div class="proof-row"><div><div class="proof-label">ClaimEscrow contract</div><div style="margin-top:5px;color:var(--muted);font-size:12px">Deployed on Arc Testnet</div></div><a class="hash" href="https://testnet.arcscan.app/address/0x246042FfbEbBBef25058193f74416cB83D36251d">0x246042…36251d ↗</a><div class="success">LIVE</div></div>
+      </div>
+      <div class="grid-3" style="margin-top:18px">
+        <div class="card" style="padding:17px"><div class="number">CONTRACT TESTS</div><div class="big-stat" style="font-size:29px">18 / 18</div></div>
+        <div class="card" style="padding:17px"><div class="number">PATHS WITH A RECEIPT</div><div class="big-stat" style="font-size:29px">3 / 3</div></div>
+        <div class="card" style="padding:17px"><div class="number">MANUAL DB EDITS</div><div class="big-stat" style="font-size:29px">0</div></div>
+      </div>
+    </div>
+    <div class="footer"><span>Receipts: testnet.arcscan.app</span><span>06</span></div>
+  </section>
+
+  <section class="slide">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">ARCHITECTURE</div></div>
+    <div class="body">
+      <div class="eyebrow">Where the keys are</div>
+      <h2>The backend signs for the user. Each signature is locked to one payment.</h2>
+      <div class="flow">
+        <div class="flow-box">
+          <div class="number">MOBILE APP</div>
+          <h3 style="margin-top:14px">Expo app on iOS</h3>
+          <ul><li>Sign in with Google, an emailed code, or a wallet you already have</li><li>One smart account per person, same address every time</li><li>Amount and destination shown before you send</li></ul>
+          <span class="chip">Custodial demo</span>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">
+          <div class="number">VEYAPAY API</div>
+          <h3 style="margin-top:14px">Recipients and intents</h3>
+          <ul><li>Encrypted aliases with a keyed blind index</li><li>Short-lived signed resolutions</li><li>Email verified before a claim is authorized</li><li>Signing key in a secret manager, never in the database</li><li>Allowlisted calls, one at a time, idempotent</li></ul>
+          <span class="chip">Bounded intents</span>
+        </div>
+        <div class="flow-arrow">→</div>
+        <div class="flow-box">
+          <div class="number">ARC TESTNET</div>
+          <h3 style="margin-top:14px">Where it settles</h3>
+          <ul><li>Test USDC</li><li>Circle smart accounts</li><li>ClaimEscrow contract</li><li>Public receipts</li><li>One terminal outcome per claim</li></ul>
+          <span class="chip">The chain is the record</span>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Expo · React Native · Next.js · Postgres · Viem · Foundry · Dynamic · Circle Modular Wallets · Resend</span><span>07</span></div>
+  </section>
+
+  <section class="slide wash">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">PRIVACY &amp; SECURITY</div></div>
+    <div class="body">
+      <div class="eyebrow">Rules we hold ourselves to</div>
+      <h2>The chain proves the money moved. It never shows who received it.</h2>
+      <div class="guardrails">
+        <div class="guard"><div class="icon">01</div><div><h3>Nothing personal onchain</h3><p>Calldata, storage and events carry a claim ID, addresses, amount, expiry and status. Emails and phone numbers stay encrypted in the database.</p></div></div>
+        <div class="guard"><div class="icon">02</div><div><h3>One outcome per claim</h3><p>A pending claim either settles or refunds, exactly once. A replayed authorization moves nothing.</p></div></div>
+        <div class="guard"><div class="icon">03</div><div><h3>Refunds go to the sender</h3><p>Anyone can trigger expiry handling, but the destination was fixed when the claim was created.</p></div></div>
+        <div class="guard"><div class="icon">04</div><div><h3>A link is not a withdrawal</h3><p>Opening the invitation is not enough. The recipient still has to prove the email it was sent to before anything is authorized.</p></div></div>
+      </div>
+      <p class="disclosure"><strong style="color:var(--ink)">What we are not claiming:</strong> this is a custodial demo. The backend holds the signing key and submits transactions on the user's behalf. What it cannot do is sign anything outside an allowlisted call bound to one user, destination, token, amount, chain and expiry. The contract has had no independent audit.</p>
+    </div>
+    <div class="footer"><span>Custodial demo · Arc Testnet · no audit</span><span>08</span></div>
+  </section>
+
+  <section class="slide">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">HONEST SCOPE</div></div>
+    <div class="body">
+      <div class="eyebrow">Where the line is</div>
+      <h2>What runs today, and what does not.</h2>
+      <div class="lanes">
+        <div class="lane live"><div class="lane-head">RUNS IN THE DEMO</div><ul><li>Sign in with Google or an emailed code</li><li>One smart account per person</li><li>Direct transfer to @username</li><li>Email invitation, escrow and claim</li><li>Refund on an expired claim</li><li>Activity list with Arcscan links</li></ul></div>
+        <div class="lane lab"><div class="lane-head">BUILT, NOT IN THE MAIN DEMO</div><ul><li>Batch email payouts from CSV</li><li>Claim to an external wallet</li><li>Automated refund worker</li><li>Backend refund signing behind a kill switch, off by default</li><li>Android build</li></ul></div>
+        <div class="lane roadmap"><div class="lane-head">NOT CLAIMED</div><ul><li>Self-custody or non-custodial wallets</li><li>Fiat, bank rails or FX</li><li>Real SMS delivery</li><li>Production KYC or AML</li><li>Settlement on other chains</li><li>An audited contract</li></ul></div>
+      </div>
+    </div>
+    <div class="footer"><span>Custodial demo · Arc Testnet · test USDC</span><span>09</span></div>
+  </section>
+
+  <section class="slide dark">
+    <div class="topbar"><div class="wordmark"><span>Veya</span>Pay</div><div class="meta">NEXT</div></div>
+    <div class="body">
+      <div class="eyebrow">After the hackathon</div>
+      <h2 style="font-size:45px;max-width:9.9in">The interaction works. Next is making it dependable enough to hand to someone else.</h2>
+      <div class="roadmap-line">
+        <div class="phase now"><span class="pin"></span><div class="number" style="color:#9eb0ff">NOW · HACKATHON</div><h3 style="margin-top:11px">Prove it end to end</h3><p style="color:#b8c2df">Direct send, email claim and refund, running on a phone against Arc Testnet, with receipts anyone can open.</p></div>
+        <div class="phase"><span class="pin"></span><div class="number" style="color:#9eb0ff">NEXT · RELIABILITY</div><h3 style="margin-top:11px">Make our records match the chain</h3><p style="color:#b8c2df">Event indexing that survives reorgs, monitoring, key rotation, and an outside review of the contract.</p></div>
+        <div class="phase"><span class="pin"></span><div class="number" style="color:#9eb0ff">LATER · CUSTODY</div><h3 style="margin-top:11px">Hand the keys back</h3><p style="color:#b8c2df">Move from a backend-managed wallet to signing the user controls. Compliance and payment partners come after that, not before.</p></div>
+      </div>
+      <div class="status">
+        <div class="status-head"><strong>Where we are today</strong><span>11 days to freeze, 7 August</span></div>
+        <div class="status-grid">
+          <div><span class="tag done">Signed off</span><p>Escrow contract and tests, direct transfer, email claim, refund, username onboarding, activity list.</p></div>
+          <div><span class="tag review">In review</span><p>The mobile app end to end, hosted API, backend refund signing behind its kill switch.</p></div>
+          <div><span class="tag left">Left</span><p>Polish pass and a timed dry run, the 3-minute video, freeze and submit.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="footer"><span>Send it their way.</span><span>10</span></div>
+  </section>
+</body>
+</html>

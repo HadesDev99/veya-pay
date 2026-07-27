@@ -1,0 +1,32 @@
+{
+  "name": "@veyapay/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit",
+    "db:seed": "node --env-file-if-exists=.env scripts/seed.ts",
+    "db:seed:expired": "node --env-file-if-exists=.env scripts/seed-expired-claim.ts",
+    "refund-worker": "node --env-file-if-exists=.env scripts/refund-worker.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3",
+    "jose": "^6.2.3",
+    "next": "14.2.35",
+    "react": "^18",
+    "react-dom": "^18",
+    "viem": "^2.55.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "eslint": "^8",
+    "eslint-config-next": "14.2.35",
+    "prisma": "6.19.3",
+    "typescript": "^5"
+  }
+}

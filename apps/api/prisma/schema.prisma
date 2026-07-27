@@ -1,0 +1,171 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AliasType {
+  email
+  phone
+}
+
+enum ClaimStatus {
+  awaiting_deposit
+  pending
+  claimed
+  expired
+  refunded
+}
+
+enum AuthProvider {
+  google
+  email_otp
+  external_wallet
+  passkey
+}
+
+enum WalletKind {
+  dynamic_eoa
+  circle_msca
+  external_eoa
+  passkey_msca
+}
+
+model User {
+  id                  String         @id @default(cuid())
+  username            String?        @unique
+  displayName         String
+  smartAccountAddress String         @unique
+  // KHÓA USER cấp User = Dynamic `sub` (opaque). @unique độc lập provider ⇒ 1 Dynamic
+  // user ↔ tối đa 1 VeyaPay user, kể cả khi 2 request đồng thời khai provider KHÁC
+  // nhau (google vs external_wallet) — chặn fragment thành 2 userId (finding #2).
+  // Nullable: passkey legacy (không qua Dynamic) để NULL, Postgres coi NULL là distinct.
+  dynamicUserId       String?        @unique
+  createdAt           DateTime       @default(now())
+  aliases             Alias[]
+  linkedWallets       LinkedWallet[]
+  authIdentities      AuthIdentity[]
+  wallets             Wallet[]
+}
+
+model AuthIdentity {
+  id         String       @id @default(cuid())
+  userId     String
+  user       User         @relation(fields: [userId], references: [id])
+  provider   AuthProvider
+  // KHÓA USER = Dynamic `sub` (immutable, opaque) cho MỌI login Dynamic
+  // (google/email_otp/external_wallet) ⇒ 1 Dynamic user ↔ 1 VeyaPay user, không
+  // fragment. KHÔNG chứa email. passkey (legacy) subject = smart account address
+  // (lowercase, ràng buộc DB CHECK). Địa chỉ ví ngoài KHÔNG nằm ở đây — lưu ở
+  // Wallet(kind=external_eoa) như linked credential.
+  subject    String
+  canLogin   Boolean      @default(true)
+  verifiedAt DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@unique([provider, subject]) // 1 provider-subject ⇒ tối đa 1 user (anti-merge, race-safe)
+  @@index([userId])
+}
+
+model Wallet {
+  id                String     @id @default(cuid())
+  userId            String
+  user              User       @relation(fields: [userId], references: [id])
+  kind              WalletKind
+  address           String // LUÔN lowercase (canonicalize app layer + DB CHECK)
+  // MSCA trỏ tới EOA ký nó. Composite FK (signerWalletId,userId)→(id,userId) bắt
+  // buộc signer CÙNG user, chống trỏ sang ví user khác (finding #5).
+  signerWalletId    String?
+  signerWallet      Wallet?    @relation("WalletSigner", fields: [signerWalletId, userId], references: [id, userId], onDelete: Restrict)
+  ownedWallets      Wallet[]   @relation("WalletSigner")
+  isCanonicalSigner Boolean    @default(false)
+  isPrimaryReceive  Boolean    @default(false)
+  canWithdrawTo     Boolean    @default(false)
+  canControlFunds   Boolean    @default(false) // v1 luôn false: chốt ở DB CHECK (finding #6)
+  verifiedAt        DateTime
+  revokedAt         DateTime?
+  createdAt         DateTime   @default(now())
+
+  @@unique([userId, address])
+  @@unique([id, userId]) // target cho composite FK signer same-user
+  @@index([userId])
+}
+
+model Alias {
+  id             String    @id @default(cuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id])
+  type           AliasType
+  encryptedValue String
+  blindIndex     String
+  redactedValue  String
+  verifiedAt     DateTime?
+  revokedAt      DateTime?
+
+  @@unique([type, blindIndex])
+}
+
+// canControlFunds always defaults to false in v1; the "always false" invariant
+// is enforced at the application layer, not by the database schema.
+model LinkedWallet {
+  id              String    @id @default(cuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id])
+  address         String
+  label           String?
+  canLogin        Boolean   @default(false)
+  canWithdrawTo   Boolean   @default(false)
+  canControlFunds Boolean   @default(false)
+  verifiedAt      DateTime
+  revokedAt       DateTime?
+
+  // 1 địa chỉ chỉ link 1 lần cho mỗi user — link lại thì upsert (re-verify),
+  // không tạo dòng trùng (F4 fix). Chỉ thêm unique index, không đổi cột.
+  @@unique([userId, address])
+}
+
+model ClaimPayment {
+  id               String      @id @default(cuid())
+  chainClaimId     String      @unique
+  senderAddress    String
+  aliasType        AliasType
+  encryptedAlias   String
+  aliasBlindIndex  String
+  amountAtomic     String
+  expiresAt        DateTime
+  status           ClaimStatus @default(awaiting_deposit)
+  recipientAddress String?
+  depositTxHash    String?
+  settlementTxHash String?
+}
+
+// Direct transfer đến @username (M3, docs/TECHNICAL_SPEC.md §9): USDC chuyển
+// thẳng smart account người nhận, KHÔNG qua ClaimEscrow. Tách hẳn khỏi
+// ClaimPayment vì đây không phải claim (không có escrow, không có alias mã hoá,
+// không refund). displayAlias/aliasType chỉ chứa dữ liệu public (@handle) —
+// không có email/phone. Idempotent theo (txHash, logIndex) của log ERC-20
+// Transfer đúng docs/TECHNICAL_SPEC.md §11.
+model DirectTransfer {
+  id               String   @id @default(cuid())
+  txHash           String
+  logIndex         Int
+  senderUserId     String
+  senderAddress    String
+  recipientUserId  String
+  recipientAddress String
+  amountAtomic     String
+  aliasType        String
+  displayAlias     String
+  createdAt        DateTime @default(now())
+
+  @@unique([txHash, logIndex])
+}
