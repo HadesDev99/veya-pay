@@ -209,7 +209,7 @@
     </div>
     <div class="cover-grid">
       <div>
-        <div class="eyebrow">USDC payments on Arc Testnet</div>
+        <div class="eyebrow">An iOS app for USDC payments on Arc</div>
         <h1>Send USDC before the recipient has a wallet.</h1>
         <p class="lede">Send to an email or a @username. If the recipient has no wallet yet, the USDC waits in an onchain escrow until they sign in and claim it.</p>
         <div class="boundary"><span class="dot"></span> Custodial demo · Arc Testnet · test USDC</div>
@@ -368,7 +368,7 @@
         <div class="flow-box">
           <div class="number">MOBILE APP</div>
           <h3 style="margin-top:14px">Expo app on iOS</h3>
-          <ul><li>Sign in with Google, an emailed code, or a wallet you already have</li><li>One smart account per person, same address every time</li><li>Amount and destination shown before you send</li></ul>
+          <ul><li>Sign in with an emailed code, no wallet app and no seed phrase</li><li>One smart account per person, same address every time</li><li>Amount and destination shown before you send</li></ul>
           <span class="chip">Custodial demo</span>
         </div>
         <div class="flow-arrow">→</div>
@@ -387,7 +387,7 @@
         </div>
       </div>
     </div>
-    <div class="footer"><span>Expo · React Native · Next.js · Postgres · Viem · Foundry · Dynamic · Circle Modular Wallets · Resend</span><span>07</span></div>
+    <div class="footer"><span>Expo · React Native · Next.js API routes, no web client · Postgres · Viem · Foundry · Dynamic · Circle Modular Wallets · Resend</span><span>07</span></div>
   </section>
 
   <section class="slide wash">
@@ -399,7 +399,7 @@
         <div class="guard"><div class="icon">01</div><div><h3>Nothing personal onchain</h3><p>Calldata, storage and events carry a claim ID, addresses, amount, expiry and status. Emails and phone numbers stay encrypted in the database.</p></div></div>
         <div class="guard"><div class="icon">02</div><div><h3>One outcome per claim</h3><p>A pending claim either settles or refunds, exactly once. A replayed authorization moves nothing.</p></div></div>
         <div class="guard"><div class="icon">03</div><div><h3>Refunds go to the sender</h3><p>Anyone can trigger expiry handling, but the destination was fixed when the claim was created.</p></div></div>
-        <div class="guard"><div class="icon">04</div><div><h3>A link is not a withdrawal</h3><p>Opening the invitation is not enough. The recipient still has to prove the email it was sent to before anything is authorized.</p></div></div>
+        <div class="guard"><div class="icon">04</div><div><h3>A link is not a withdrawal</h3><p>Opening the invitation in the app is not enough. The recipient still has to prove the email it was sent to before anything is authorized.</p></div></div>
       </div>
       <p class="disclosure"><strong style="color:var(--ink)">What we are not claiming:</strong> this is a custodial demo. The backend holds the signing key and submits transactions on the user's behalf. What it cannot do is sign anything outside an allowlisted call bound to one user, destination, token, amount, chain and expiry. The contract has had no independent audit.</p>
     </div>
@@ -412,8 +412,8 @@
       <div class="eyebrow">Where the line is</div>
       <h2>What runs today, and what does not.</h2>
       <div class="lanes">
-        <div class="lane live"><div class="lane-head">RUNS IN THE DEMO</div><ul><li>Sign in with Google or an emailed code</li><li>One smart account per person</li><li>Direct transfer to @username</li><li>Email invitation, escrow and claim</li><li>Refund on an expired claim</li><li>Activity list with Arcscan links</li></ul></div>
-        <div class="lane lab"><div class="lane-head">BUILT, NOT IN THE MAIN DEMO</div><ul><li>Batch email payouts from CSV</li><li>Claim to an external wallet</li><li>Automated refund worker</li><li>Backend refund signing behind a kill switch, off by default</li><li>Android build</li></ul></div>
+        <div class="lane live"><div class="lane-head">RUNS IN THE DEMO</div><ul><li>The iOS app, signed in with an emailed code</li><li>One smart account per person</li><li>Direct transfer to @username</li><li>Email invitation, escrow and claim</li><li>Refund on an expired claim</li><li>Activity list with Arcscan links</li></ul></div>
+        <div class="lane lab"><div class="lane-head">BUILT, NOT IN THE MAIN DEMO</div><ul><li>Google sign-in, waiting on OAuth setup</li><li>Batch email payouts from CSV</li><li>Claim to an external wallet</li><li>Automated refund worker</li><li>Backend refund signing behind a kill switch, off by default</li><li>Android build</li></ul></div>
         <div class="lane roadmap"><div class="lane-head">NOT CLAIMED</div><ul><li>Self-custody or non-custodial wallets</li><li>Fiat, bank rails or FX</li><li>Real SMS delivery</li><li>Production KYC or AML</li><li>Settlement on other chains</li><li>An audited contract</li></ul></div>
       </div>
     </div>
