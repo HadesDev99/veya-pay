@@ -83,8 +83,6 @@ export function TransactionRow({
   );
 }
 
-// Dot bumps 200ms when its tone changes (local state cue) and pulses on the
-// active in-flight step. Reduced motion keeps color/copy only.
 function TimelineDot({ tone, active = false }: { tone: StatusTone; active?: boolean }) {
   const palette = statusColors[tone];
   const reduced = useReducedMotion();

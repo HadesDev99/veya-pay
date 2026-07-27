@@ -20,7 +20,6 @@ import { useReducedMotion } from './Motion';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
-// 120ms press cue per the motion contract; reduced motion skips the scale.
 function usePressScale(disabled: boolean) {
   const reduced = useReducedMotion();
   const [pressed, setPressed] = useState(false);
@@ -291,7 +290,6 @@ const styles = StyleSheet.create({
     ...elevation.control,
   },
   buttonLabel: { textAlign: 'center' },
-  // Scale is animated via usePressScale (120ms); style only dims.
   pressed: { opacity: 0.76 },
   disabled: { opacity: 0.48 },
   iconButton: {

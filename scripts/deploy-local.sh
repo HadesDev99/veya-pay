@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Deploy ClaimEscrow lên Arc testnet dùng giá trị trong apps/api/.env.local,
-# rồi tự ghi ESCROW_ADDRESS vào apps/api/.env.local.
-# Chạy: bash scripts/deploy-local.sh   (sau khi DEPLOYER đã có gas từ faucet)
+# Deploy ClaimEscrow to Arc Testnet using apps/api/.env.local, then write the
+# resulting ESCROW_ADDRESS back to that file.
+# Run after the deployer receives faucet gas: bash scripts/deploy-local.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ENV_FILE=apps/api/.env.local
 
-# nạp các biến cần từ .env.local
+# Load required variables from .env.local.
 export ARC_TESTNET_RPC=$(grep -E '^ARC_TESTNET_RPC=' "$ENV_FILE" | cut -d= -f2-)
 export USDC_ADDRESS=$(grep -E '^USDC_ADDRESS=' "$ENV_FILE" | cut -d= -f2- | awk '{print $1}')
 export VERIFIER_ADDRESS=$(grep -E '^VERIFIER_ADDRESS=' "$ENV_FILE" | cut -d= -f2- | awk '{print $1}')
@@ -20,9 +20,9 @@ out=$(cd contracts && forge script script/Deploy.s.sol \
   --broadcast 2>&1)
 echo "$out"
 
-# lấy địa chỉ escrow: log "ClaimEscrow:" hoặc dòng "Escrow:" trong output
+# Extract the last address from the ClaimEscrow/Escrow deployment output.
 escrow=$(echo "$out" | grep -ioE '0x[a-fA-F0-9]{40}' | tail -1)
-if [ -z "$escrow" ]; then echo "!! Không parse được escrow address, xem log trên"; exit 1; fi
+if [ -z "$escrow" ]; then echo "!! Could not parse the escrow address; inspect the log above"; exit 1; fi
 
 # patch .env.local
 tmp=$(mktemp)
@@ -33,4 +33,4 @@ else
   printf '\nESCROW_ADDRESS=%s\n' "$escrow" >> "$tmp"
 fi
 mv "$tmp" "$ENV_FILE"
-echo "OK -> ESCROW_ADDRESS=$escrow đã ghi vào $ENV_FILE"
+echo "OK -> wrote ESCROW_ADDRESS=$escrow to $ENV_FILE"

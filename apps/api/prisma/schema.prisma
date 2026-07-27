@@ -44,10 +44,10 @@ model User {
   username            String?        @unique
   displayName         String
   smartAccountAddress String         @unique
-  // KHÓA USER cấp User = Dynamic `sub` (opaque). @unique độc lập provider ⇒ 1 Dynamic
-  // user ↔ tối đa 1 VeyaPay user, kể cả khi 2 request đồng thời khai provider KHÁC
-  // nhau (google vs external_wallet) — chặn fragment thành 2 userId (finding #2).
-  // Nullable: passkey legacy (không qua Dynamic) để NULL, Postgres coi NULL là distinct.
+  // User-level key = opaque Dynamic `sub`. Provider-independent @unique keeps
+  // one Dynamic user mapped to at most one VeyaPay user even when concurrent
+  // requests declare different providers, preventing userId fragmentation.
+  // Nullable for legacy passkey users; PostgreSQL treats NULL values as distinct.
   dynamicUserId       String?        @unique
   createdAt           DateTime       @default(now())
   aliases             Alias[]
@@ -61,18 +61,18 @@ model AuthIdentity {
   userId     String
   user       User         @relation(fields: [userId], references: [id])
   provider   AuthProvider
-  // KHÓA USER = Dynamic `sub` (immutable, opaque) cho MỌI login Dynamic
-  // (google/email_otp/external_wallet) ⇒ 1 Dynamic user ↔ 1 VeyaPay user, không
-  // fragment. KHÔNG chứa email. passkey (legacy) subject = smart account address
-  // (lowercase, ràng buộc DB CHECK). Địa chỉ ví ngoài KHÔNG nằm ở đây — lưu ở
-  // Wallet(kind=external_eoa) như linked credential.
+  // User key = immutable opaque Dynamic `sub` for every Dynamic login. This
+  // prevents one Dynamic user from fragmenting into multiple VeyaPay users.
+  // Never contains email. Legacy passkey subject is a lowercase smart-account
+  // address enforced by DB CHECK. External wallet addresses belong in
+  // Wallet(kind=external_eoa) as linked credentials.
   subject    String
   canLogin   Boolean      @default(true)
   verifiedAt DateTime
   revokedAt  DateTime?
   createdAt  DateTime     @default(now())
 
-  @@unique([provider, subject]) // 1 provider-subject ⇒ tối đa 1 user (anti-merge, race-safe)
+  @@unique([provider, subject]) // At most one user per provider-subject pair.
   @@index([userId])
 }
 
@@ -81,22 +81,22 @@ model Wallet {
   userId            String
   user              User       @relation(fields: [userId], references: [id])
   kind              WalletKind
-  address           String // LUÔN lowercase (canonicalize app layer + DB CHECK)
-  // MSCA trỏ tới EOA ký nó. Composite FK (signerWalletId,userId)→(id,userId) bắt
-  // buộc signer CÙNG user, chống trỏ sang ví user khác (finding #5).
+  address           String // Always lowercase, enforced by app and DB CHECK.
+  // An MSCA references its signing EOA. The composite FK requires the signer
+  // to belong to the same user and prevents cross-user references.
   signerWalletId    String?
   signerWallet      Wallet?    @relation("WalletSigner", fields: [signerWalletId, userId], references: [id, userId], onDelete: Restrict)
   ownedWallets      Wallet[]   @relation("WalletSigner")
   isCanonicalSigner Boolean    @default(false)
   isPrimaryReceive  Boolean    @default(false)
   canWithdrawTo     Boolean    @default(false)
-  canControlFunds   Boolean    @default(false) // v1 luôn false: chốt ở DB CHECK (finding #6)
+  canControlFunds   Boolean    @default(false) // Always false in v1, enforced by DB CHECK.
   verifiedAt        DateTime
   revokedAt         DateTime?
   createdAt         DateTime   @default(now())
 
   @@unique([userId, address])
-  @@unique([id, userId]) // target cho composite FK signer same-user
+  @@unique([id, userId]) // Target for the same-user signer composite FK.
   @@index([userId])
 }
 
@@ -128,8 +128,8 @@ model LinkedWallet {
   verifiedAt      DateTime
   revokedAt       DateTime?
 
-  // 1 địa chỉ chỉ link 1 lần cho mỗi user — link lại thì upsert (re-verify),
-  // không tạo dòng trùng (F4 fix). Chỉ thêm unique index, không đổi cột.
+  // Link each address once per user. Relinking upserts and re-verifies rather
+  // than creating a duplicate row (F4 fix).
   @@unique([userId, address])
 }
 
@@ -148,12 +148,11 @@ model ClaimPayment {
   settlementTxHash String?
 }
 
-// Direct transfer đến @username (M3, docs/TECHNICAL_SPEC.md §9): USDC chuyển
-// thẳng smart account người nhận, KHÔNG qua ClaimEscrow. Tách hẳn khỏi
-// ClaimPayment vì đây không phải claim (không có escrow, không có alias mã hoá,
-// không refund). displayAlias/aliasType chỉ chứa dữ liệu public (@handle) —
-// không có email/phone. Idempotent theo (txHash, logIndex) của log ERC-20
-// Transfer đúng docs/TECHNICAL_SPEC.md §11.
+// Direct transfer to @username (M3, TECHNICAL_SPEC section 9): USDC goes
+// directly to the recipient smart account without ClaimEscrow. This is
+// separate from ClaimPayment because it has no escrow, encrypted alias, or
+// refund. displayAlias/aliasType contains only public @handle data, never
+// email or phone. Idempotent by (txHash, logIndex) of the ERC-20 Transfer log.
 model DirectTransfer {
   id               String   @id @default(cuid())
   txHash           String

@@ -1,8 +1,3 @@
-// Notification Center suy ra từ GET /api/activity (đã có sẵn, KHÔNG thêm bảng
-// DB/API mới — quyết định 2026-07-26, tránh schema change chưa duyệt). Mỗi
-// ActivityItem "đáng thông báo" (theo docs/MOBILE_PRODUCT_SPEC.md §7.10) được
-// map thành 1 NotificationItem; trạng thái đã-đọc lưu local qua expo-secure-store
-// (đã là dependency có sẵn, không phải claim/OTP token nên lưu an toàn).
 import * as SecureStore from 'expo-secure-store';
 
 import {
@@ -35,8 +30,6 @@ function isIncoming(item: ActivityItem): boolean {
   return item.kind === 'claim_received' || item.kind === 'transfer_received';
 }
 
-/** Chỉ giữ lại event có ý nghĩa thông báo — bỏ qua trạng thái trung gian
- * (vd 'awaiting_deposit') vốn chưa phải tin cần user chú ý. */
 export function deriveNotifications(items: ActivityItem[], options: NotificationDerivationOptions = {}): NotificationItem[] {
   const out: NotificationItem[] = [];
   for (const item of items) {
@@ -55,7 +48,6 @@ export function deriveNotifications(items: ActivityItem[], options: Notification
       out.push({ ...base, title: `${amount} sent`, message: `To ${alias}.`, icon: 'send' });
       continue;
     }
-    // claim_sent (escrow email payment) — trạng thái đáng thông báo cho sender.
     if (item.canRefund && isActivityClaimExpired(item)) {
       if (options.preferences?.expiryAndRefunds === false) continue;
       out.push({ ...base, id: `${base.id}-refund-ready`, title: `${amount} ready to refund`, message: `Payment to ${alias} expired.`, icon: 'alert' });
@@ -89,7 +81,6 @@ async function saveReadIds(ids: Set<string>): Promise<void> {
   try {
     await SecureStore.setItemAsync(READ_IDS_KEY, JSON.stringify([...ids]));
   } catch {
-    // Best-effort: mất trạng thái đã-đọc không chặn hiển thị thông báo.
   }
 }
 

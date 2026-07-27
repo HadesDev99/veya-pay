@@ -1,15 +1,3 @@
-// Unit test cho chốt chặn D-012 (lib/intentPolicy.ts). KHÔNG chạm DB, KHÔNG
-// chạm mạng, KHÔNG cần private key. Chạy:
-//
-//   cd apps/api && node --test --experimental-strip-types \
-//     --loader ./scripts/alias-loader.mjs lib/intentPolicy.test.ts
-//
-// (--loader cần vì intentPolicy.ts import '@/lib/claims'; xem
-//  scripts/alias-loader.mjs. File test bị loại khỏi next build qua tsconfig
-//  exclude "**/*.test.ts".)
-//
-// Mỗi test ở đây tương ứng một cách kẻ tấn công có thể thử bẻ lái backend
-// signer. Đỏ ở đây = bất biến bảo mật đã vỡ, KHÔNG được "sửa test cho xanh".
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -24,8 +12,6 @@ import {
   type RequestedIntent,
 } from "./intentPolicy.ts";
 
-// Env đọc lúc GỌI hàm (getEscrowAddress/getUsdcAddress) chứ không phải lúc
-// import, nên gán ở đây là kịp — và lệnh chạy test không cần prefix env.
 process.env.SESSION_SECRET ??= "test-secret";
 process.env.ESCROW_ADDRESS = "0xEeee000000000000000000000000000000000001";
 process.env.USDC_ADDRESS = "0xdddd000000000000000000000000000000000002";
@@ -56,21 +42,19 @@ function baseIntent(overrides: Partial<RequestedIntent> = {}): RequestedIntent {
   };
 }
 
-/** Chạy validateIntent và khẳng định nó ném PolicyError đúng code. */
 function assertRejects(intent: RequestedIntent, code: string): void {
   assert.throws(
     () => validateIntent(SESSION, intent, DB_FACTS, NOW),
     (err: unknown) => {
-      assert.ok(err instanceof PolicyError, `mong PolicyError, nhận ${String(err)}`);
+      assert.ok(err instanceof PolicyError, `expected PolicyError, received ${String(err)}`);
       assert.equal(err.code, code);
       return true;
     },
   );
 }
 
-// --- happy path ------------------------------------------------------------
 
-test("intent hợp lệ đi qua và được chuẩn hoá về lowercase", () => {
+test("a valid intent passes and is normalized to lowercase", () => {
   const result = validateIntent(SESSION, baseIntent(), DB_FACTS, NOW);
   assert.equal(result.userId, "user-1");
   assert.equal(result.operation, "claim_refund");
@@ -81,7 +65,7 @@ test("intent hợp lệ đi qua và được chuẩn hoá về lowercase", () =>
   assert.equal(result.ref, "claim-1");
 });
 
-test("casing của địa chỉ không làm intent bị từ chối", () => {
+test("address casing does not cause an intent to be rejected", () => {
   const result = validateIntent(
     SESSION,
     baseIntent({ sourceAddress: SENDER.toLowerCase(), tokenAddress: USDC.toUpperCase().replace("0X", "0x") }),
@@ -91,62 +75,53 @@ test("casing của địa chỉ không làm intent bị từ chối", () => {
   assert.equal(result.sourceAddress, SENDER.toLowerCase());
 });
 
-// --- từng chốt chặn --------------------------------------------------------
 
-test("chain_mismatch: chain khác Arc Testnet bị chặn", () => {
+test("chain_mismatch: a chain other than Arc Testnet is rejected", () => {
   assertRejects(baseIntent({ chainId: 1 }), "chain_mismatch");
   assertRejects(baseIntent({ chainId: ARC_TESTNET_ID + 1 }), "chain_mismatch");
 });
 
-test("source_mismatch: nguồn khác smart account trong session bị chặn", () => {
+test("source_mismatch: a source different from the session smart account is rejected", () => {
   assertRejects(baseIntent({ sourceAddress: STRANGER }), "source_mismatch");
 });
 
-test("destination_mismatch: đích khác dữ liệu DB bị chặn (chống đổi hướng tiền)", () => {
+test("destination_mismatch: a destination different from database data is rejected", () => {
   assertRejects(baseIntent({ destinationAddress: STRANGER }), "destination_mismatch");
 });
 
-test("amount_mismatch: lệch đúng 1 đơn vị atomic cũng bị chặn", () => {
+test("amount_mismatch: even a one-atomic-unit difference is rejected", () => {
   assertRejects(baseIntent({ amountAtomic: "25000001" }), "amount_mismatch");
   assertRejects(baseIntent({ amountAtomic: "24999999" }), "amount_mismatch");
-  // Cùng giá trị số nhưng khác canonical form vẫn bị chặn (so sánh chuỗi).
   assertRejects(baseIntent({ amountAtomic: "025000000" }), "amount_mismatch");
 });
 
-test("token_mismatch: token lạ bị chặn", () => {
+test("token_mismatch: an unknown token is rejected", () => {
   assertRejects(baseIntent({ tokenAddress: STRANGER }), "token_mismatch");
 });
 
-test("expired_intent: hạn ở quá khứ bị chặn", () => {
+test("expired_intent: a deadline in the past is rejected", () => {
   assertRejects(baseIntent({ expiresAtUnix: NOW - 1 }), "expired_intent");
   assertRejects(baseIntent({ expiresAtUnix: NOW }), "expired_intent");
 });
 
-test("expired_intent: hạn quá xa (> TTL tối đa) bị chặn", () => {
+test("expired_intent: a deadline beyond the maximum TTL is rejected", () => {
   assertRejects(
     baseIntent({ expiresAtUnix: NOW + INTENT_MAX_TTL_SECONDS + 1 }),
     "expired_intent",
   );
   assertRejects(baseIntent({ expiresAtUnix: NOW + 86400 }), "expired_intent");
-  // Đúng biên trên thì vẫn hợp lệ.
   assert.ok(
     validateIntent(SESSION, baseIntent({ expiresAtUnix: NOW + INTENT_MAX_TTL_SECONDS }), DB_FACTS, NOW),
   );
 });
 
-test("thứ tự kiểm tra: chain sai được báo trước dù mọi thứ khác cũng sai", () => {
+test("validation order reports an invalid chain before other errors", () => {
   assertRejects(
     baseIntent({ chainId: 1, sourceAddress: STRANGER, amountAtomic: "1" }),
     "chain_mismatch",
   );
 });
 
-// --- allowlist (theo SELECTOR, không theo tên hàm) --------------------------
-//
-// Selector ở đây tính TỪ SIGNATURE SOLIDITY viết tay, KHÔNG lấy từ ABI mà
-// intentPolicy.ts dùng — cố ý: nếu ai đó sửa ABI trong lib/claims.ts (đổi kiểu
-// tham số, thêm/bớt field) thì selector lệch và test này đỏ, thay vì hai bên
-// cùng sai theo nhau.
 
 const SEL = {
   createClaim: toFunctionSelector("createClaim(bytes32,uint128,uint64)"),
@@ -159,48 +134,46 @@ const SEL = {
   transferOwnership: toFunctionSelector("transferOwnership(address)"),
 };
 
-test("selector của escrow đúng như signature onchain (pin, đổi ABI là đỏ)", () => {
+test("escrow selectors match the pinned onchain signatures", () => {
   assert.equal(SEL.refundExpired, "0xcc3e049b");
   assert.equal(SEL.claim, "0x7b8565d1");
   assert.equal(SEL.createClaim, "0x7b0a0b97");
 });
 
-test("allowlist: 3 selector của escrow được cho qua", () => {
+test("allowlist permits all three escrow selectors", () => {
   for (const selector of [SEL.createClaim, SEL.claim, SEL.refundExpired]) {
     assert.doesNotThrow(() => assertAllowlistedCall(ESCROW as `0x${string}`, selector));
   }
-  // Địa chỉ lowercase cũng phải khớp.
   assert.doesNotThrow(() =>
     assertAllowlistedCall(ESCROW.toLowerCase() as `0x${string}`, SEL.refundExpired),
   );
-  // Selector viết hoa cũng phải khớp (so sánh lowercase).
   assert.doesNotThrow(() =>
     assertAllowlistedCall(ESCROW as `0x${string}`, SEL.refundExpired.toUpperCase().replace("0X", "0x") as `0x${string}`),
   );
 });
 
-test("not_allowlisted: địa chỉ contract lạ bị chặn dù selector hợp lệ", () => {
+test("not_allowlisted rejects an unknown contract even with a valid selector", () => {
   assert.throws(
     () => assertAllowlistedCall(STRANGER as `0x${string}`, SEL.refundExpired),
     (err: unknown) => err instanceof PolicyError && err.code === "not_allowlisted",
   );
 });
 
-test("not_allowlisted: USDC bị chặn HOÀN TOÀN (transfer/approve đã gỡ khỏi allowlist active)", () => {
+test("not_allowlisted blocks USDC completely after transfer and approve were removed", () => {
   for (const selector of [SEL.transfer, SEL.approve, SEL.transferFrom]) {
     assert.throws(
       () => assertAllowlistedCall(USDC as `0x${string}`, selector),
       (err: unknown) => err instanceof PolicyError && err.code === "not_allowlisted",
-      `selector ${selector} lẽ ra phải bị chặn trên USDC`,
+      `selector ${selector} should be blocked on USDC`,
     );
   }
 });
 
-test("not_allowlisted: selector ngoài danh sách trên escrow bị chặn", () => {
+test("not_allowlisted rejects an unlisted selector on escrow", () => {
   const bad = [
     SEL.withdraw,
     SEL.transferOwnership,
-    SEL.transfer, // transfer trên chính escrow cũng không được
+    SEL.transfer,
     "0x00000000",
     "0xdeadbeef",
   ];
@@ -208,12 +181,11 @@ test("not_allowlisted: selector ngoài danh sách trên escrow bị chặn", () 
     assert.throws(
       () => assertAllowlistedCall(ESCROW as `0x${string}`, selector as `0x${string}`),
       (err: unknown) => err instanceof PolicyError && err.code === "not_allowlisted",
-      `selector '${selector}' lẽ ra phải bị chặn trên escrow`,
+      `selector '${selector}' should be blocked on escrow`,
     );
   }
 });
 
-// --- idempotency key -------------------------------------------------------
 
 const KEY_INPUT = {
   operation: "claim_refund" as const,
@@ -224,14 +196,14 @@ const KEY_INPUT = {
   chainId: ARC_TESTNET_ID,
 };
 
-test("deriveIdempotencyKey tất định và có dạng hex 64 ký tự", async () => {
+test("deriveIdempotencyKey is deterministic and returns 64 hex characters", async () => {
   const a = await deriveIdempotencyKey(KEY_INPUT);
   const b = await deriveIdempotencyKey({ ...KEY_INPUT });
   assert.equal(a, b);
   assert.match(a, /^[0-9a-f]{64}$/);
 });
 
-test("deriveIdempotencyKey bỏ qua casing của địa chỉ đích", async () => {
+test("deriveIdempotencyKey ignores destination address casing", async () => {
   const a = await deriveIdempotencyKey(KEY_INPUT);
   const b = await deriveIdempotencyKey({
     ...KEY_INPUT,
@@ -240,7 +212,7 @@ test("deriveIdempotencyKey bỏ qua casing của địa chỉ đích", async () 
   assert.equal(a, b);
 });
 
-test("deriveIdempotencyKey: đổi BẤT KỲ field nào cũng ra key khác", async () => {
+test("deriveIdempotencyKey changes when any field changes", async () => {
   const base = await deriveIdempotencyKey(KEY_INPUT);
   const variants = [
     { ...KEY_INPUT, operation: "claim_settle" as const },
@@ -254,16 +226,10 @@ test("deriveIdempotencyKey: đổi BẤT KỲ field nào cũng ra key khác", as
   for (const key of keys) {
     assert.notEqual(key, base);
   }
-  // Không có hai biến thể nào đụng nhau (dấu phân cách không bị nhập nhằng).
   assert.equal(new Set([base, ...keys]).size, keys.length + 1);
 });
 
-test("deriveIdempotencyKey có domain separation prefix (pin digest)", async () => {
-  // Giá trị pin dưới đây = HMAC-SHA256 với key "test-secret" của chuỗi
-  //   veyapay-intent-idempotency-v1|claim_refund|user-1|claim-1|25000000|<dest>|5042002
-  // Bỏ prefix "veyapay-intent-idempotency-v1|" ⇒ digest khác ⇒ test đỏ. Đó là
-  // mục đích: SESSION_SECRET còn keyed cho session token, cùng secret khác mục
-  // đích thì KHÔNG được ra cùng digest.
+test("deriveIdempotencyKey includes a domain-separation prefix with a pinned digest", async () => {
   const original = process.env.SESSION_SECRET;
   process.env.SESSION_SECRET = "test-secret";
   try {
@@ -277,7 +243,7 @@ test("deriveIdempotencyKey có domain separation prefix (pin digest)", async () 
   }
 });
 
-test("deriveIdempotencyKey đổi theo SESSION_SECRET (keyed, client không tự tính được)", async () => {
+test("deriveIdempotencyKey changes with SESSION_SECRET and cannot be computed by the client", async () => {
   const original = process.env.SESSION_SECRET;
   const a = await deriveIdempotencyKey(KEY_INPUT);
   process.env.SESSION_SECRET = "another-secret";

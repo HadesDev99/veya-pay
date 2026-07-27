@@ -6,9 +6,9 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <!-- Đồng coin đang được đẩy lên -->
+  <!-- Coin moving upward -->
   <circle cx="256" cy="352" r="52" fill="#FFFFFF"/>
   <circle cx="256" cy="352" r="30" fill="none" stroke="#2563EB" stroke-width="12"/>
-  <!-- Chevron hướng lên = gửi đi -->
+  <!-- Upward chevron represents sending -->
   <path d="M138 268 L256 148 L374 268" stroke="#FFFFFF" stroke-width="56" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>

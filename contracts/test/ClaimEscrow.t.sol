@@ -19,7 +19,7 @@ contract ClaimEscrowTest is Test {
     address recipient = makeAddr("recipient");
     address stranger = makeAddr("stranger");
 
-    uint128 constant AMOUNT = 25_000_000; // 25 USDC at 6 decimals
+    uint128 constant AMOUNT = 25_000_000;
 
     function setUp() public {
         verifier = vm.addr(verifierPk);
@@ -31,7 +31,6 @@ contract ClaimEscrowTest is Test {
         usdc.approve(address(escrow), type(uint256).max);
     }
 
-    // ---- helpers ----
 
     function _createClaim(bytes32 claimId, uint128 amount, uint64 expiresAt) internal {
         vm.prank(sender);
@@ -53,7 +52,6 @@ contract ClaimEscrowTest is Test {
         (,,, status) = escrow.claims(claimId);
     }
 
-    // ---- createClaim ----
 
     function test_createClaim_success() public {
         bytes32 claimId = keccak256("claim-1");
@@ -106,7 +104,6 @@ contract ClaimEscrowTest is Test {
         _createClaim(keccak256("claim-past"), AMOUNT, uint64(block.timestamp));
     }
 
-    // ---- claim ----
 
     function test_claim_validSignatureSettles() public {
         bytes32 claimId = keccak256("claim-settle");
@@ -143,7 +140,6 @@ contract ClaimEscrowTest is Test {
         uint64 expiresAt = uint64(block.timestamp + 1 days);
         _createClaim(claimId, AMOUNT, expiresAt);
 
-        // signature authorizes `recipient`, attacker tries to redirect to `stranger`
         bytes memory sig = _sign(verifierPk, claimId, recipient, expiresAt, 1);
 
         vm.expectRevert(ClaimEscrow.InvalidSignature.selector);
@@ -192,7 +188,6 @@ contract ClaimEscrowTest is Test {
         escrow.claim(claimId, recipient, authDeadline, 1, sig);
     }
 
-    // ---- refundExpired ----
 
     function test_refundExpired_success() public {
         bytes32 claimId = keccak256("claim-refund");
@@ -246,7 +241,6 @@ contract ClaimEscrowTest is Test {
         escrow.refundExpired(claimId);
     }
 
-    // ---- invariant: refund always to recorded sender, admin cannot withdraw escrow ----
 
     function test_refund_alwaysGoesToRecordedSenderRegardlessOfCaller() public {
         bytes32 claimId = keccak256("claim-refund-caller");
@@ -255,7 +249,6 @@ contract ClaimEscrowTest is Test {
 
         vm.warp(expiresAt);
 
-        // stranger triggers the refund, but funds must land on the original sender.
         vm.prank(stranger);
         escrow.refundExpired(claimId);
 
@@ -270,13 +263,9 @@ contract ClaimEscrowTest is Test {
 
         address admin = address(this);
 
-        // The deployer/admin has no privileged path to move funds: refunding
-        // someone else's still-pending claim before expiry reverts...
         vm.expectRevert(ClaimEscrow.ClaimNotExpired.selector);
         escrow.refundExpired(claimId);
 
-        // ...and even after expiry, calling refundExpired as the admin still
-        // pays out to the recorded sender, never to the caller.
         vm.warp(expiresAt);
         escrow.refundExpired(claimId);
 

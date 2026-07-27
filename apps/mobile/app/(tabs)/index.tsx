@@ -119,8 +119,6 @@ function greetingForNow(): string {
   return 'Good evening';
 }
 
-// Trùng logic hiển thị với app/(tabs)/activity.tsx — Home chỉ cần preview
-// 3 dòng gần nhất nên giữ bản rút gọn tại chỗ thay vì tách shared helper.
 const HOME_ACTIVITY_STATUS: Record<ActivityClaimStatus, { label: string; tone: StatusTone }> = {
   awaiting_deposit: { label: 'Processing', tone: 'info' },
   pending: { label: 'Waiting for recipient', tone: 'neutral' },
@@ -153,8 +151,6 @@ export default function HomeScreen() {
   const { preferences: privacy } = usePrivacyPreferences();
   const { preferences: notificationPreferences } = useNotificationPreferences();
   const { qaState: routeQaState } = useLocalSearchParams<{ qaState?: string }>();
-  // Truyền pathname hiện tại cho Dynamic để deep link quay lại đúng route, tránh
-  // đẩy thêm stack expo-router (nháy màn hình iOS — docstring redirectPathname).
   const pathname = usePathname();
   const qaState: string | undefined = __DEV__ ? routeQaState : undefined;
   const qaBypassesSplash = Boolean(qaState && qaState !== 'splash');
@@ -167,8 +163,6 @@ export default function HomeScreen() {
   const [busy, setBusy] = useState(false);
   const [resendBusy, setResendBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
-  // Tách khỏi formError: formError được TextField email dùng làm `error` của
-  // field, nhét lỗi Google vào đó sẽ hiện như "email sai" — sai ngữ cảnh.
   const [googleError, setGoogleError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [resendConfirmation, setResendConfirmation] = useState<string | null>(null);
@@ -217,7 +211,6 @@ export default function HomeScreen() {
       if (!active) return;
       setUnreadNotifications(deriveNotifications(items, { preferences: notificationPreferences }).filter((item) => !readIds.has(item.id)).length);
     }).catch(() => {
-      // Activity owns its own error state; Home does not turn an unavailable feed into a claim.
     });
     return () => { active = false; };
   }, [wallet.isAuthenticated, wallet.sessionStatus, notificationPreferences.paymentUpdates, notificationPreferences.expiryAndRefunds]);
@@ -289,10 +282,6 @@ export default function HomeScreen() {
     setResendSeconds(0);
   }
 
-  // MB9: Google OAuth mở tab ngoài rồi deep link về app. Mọi lỗi (provider chưa
-  // bật trên dashboard Dynamic, deeplink chưa whitelist, mất mạng) đều degrade
-  // mềm thành InlineAlert chỉ về email OTP — không trắng màn hình, không crash.
-  // User tự đóng tab OAuth ⇒ socialAuthErrorMessage trả null ⇒ không hiện alert.
   async function handleGoogleSignIn() {
     if (googleBusy) return;
     setGoogleError(null);

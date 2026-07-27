@@ -8,12 +8,6 @@ import {
   verifyAuthChallenge,
 } from "@/lib/session";
 
-// POST: client tự chạy WebAuthn ceremony (Circle passkey transport) rồi ký 1
-// challenge ngắn hạn (lấy từ /api/auth/session/challenge) bằng chính passkey
-// đó. Route này verify chữ ký khớp address (ERC-6492 aware, hoạt động cả
-// khi smart account chưa deploy) trước khi upsert User + phát session,
-// bằng chứng sở hữu thực sự thay vì trust address client tự khai. Không có
-// phone/email nào ở bước này nên không vi phạm bất biến PII (SPEC.md §5).
 
 const ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
 
@@ -26,13 +20,13 @@ export async function POST(request: NextRequest) {
 
     if (!address || !ADDRESS_REGEX.test(address)) {
       return NextResponse.json(
-        { error: "Địa chỉ smart account không hợp lệ." },
+        { error: "Invalid smart account address." },
         { status: 400 },
       );
     }
     if (!challenge || !signature) {
       return NextResponse.json(
-        { error: "Thiếu challenge/chữ ký passkey." },
+        { error: "Missing passkey challenge or signature." },
         { status: 400 },
       );
     }
@@ -42,20 +36,14 @@ export async function POST(request: NextRequest) {
     const message = await verifyAuthChallenge(challenge, smartAccountAddress);
     if (!message) {
       return NextResponse.json(
-        { error: "Challenge không hợp lệ hoặc đã hết hạn." },
+        { error: "The challenge is invalid or expired." },
         { status: 401 },
       );
     }
 
-    // Verify chữ ký passkey qua Arc RPC node (full node), KHÔNG dùng Circle
-    // bundler transport: xác thực ERC-6492 cho smart account chưa deploy cần
-    // eth_call "deployless" (deploy factory trong simulation rồi gọi
-    // isValidSignature) — bundler RPC của Circle không phục vụ kiểu call này
-    // nên trả rỗng => viem hiểu là invalid. Arc node thường thì làm được.
-    // Theo Base docs: dùng RPC của chain khi verifyMessage smart-wallet sig.
     const rpcUrl = process.env.ARC_TESTNET_RPC;
     if (!rpcUrl) {
-      throw new Error("Thiếu ARC_TESTNET_RPC trong env — không verify được chữ ký.");
+      throw new Error("Missing ARC_TESTNET_RPC in the environment — the signature cannot be verified.");
     }
     const publicClient = createPublicClient({
       chain: arcTestnet,
@@ -72,7 +60,7 @@ export async function POST(request: NextRequest) {
 
     if (!isValidSignature) {
       return NextResponse.json(
-        { error: "Chữ ký passkey không khớp địa chỉ smart account." },
+        { error: "The passkey signature does not match the smart account address." },
         { status: 401 },
       );
     }
@@ -81,7 +69,7 @@ export async function POST(request: NextRequest) {
       where: { smartAccountAddress },
       create: {
         smartAccountAddress,
-        displayName: `Người dùng ${smartAccountAddress.slice(0, 6)}`,
+        displayName: `User ${smartAccountAddress.slice(0, 6)}`,
       },
       update: {},
     });
@@ -111,13 +99,12 @@ export async function POST(request: NextRequest) {
   } catch (err) {
     console.error("POST /api/auth/session failed:", err);
     return NextResponse.json(
-      { error: "Không tạo được session, thử lại." },
+      { error: "Could not create the session. Try again." },
       { status: 500 },
     );
   }
 }
 
-// DELETE: sign out — xoá session cookie.
 export async function DELETE() {
   try {
     const response = NextResponse.json({ ok: true });
@@ -130,7 +117,7 @@ export async function DELETE() {
     });
     return response;
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Không đăng xuất được.";
+    const message = err instanceof Error ? err.message : "Could not sign out.";
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

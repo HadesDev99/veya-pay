@@ -1,25 +1,24 @@
 # docker-compose.yml: stack hosted VeyaPay API (api + postgres + refund-worker).
 #
-# Chỉ là PREP (MB6): file này không chứa secret thật, chỉ khai báo service,
-# build context và env_file. Giá trị thật nằm trong ".env.server" ở cùng thư
-# mục với file này (copy từ ".env.server.example", KHÔNG commit). Runbook đầy
-# đủ: xem DEPLOY.md ở root repo.
+# PREP only (MB6). This file contains no real secrets; it defines services,
+# build contexts, and env_file. Real values live in an uncommitted .env.server
+# copied from .env.server.example. See the root DEPLOY.md for the full runbook.
 #
-# LUÔN chạy compose kèm "--env-file .env.server". Compose chỉ tự đọc ".env"
-# cho variable substitution (${...}), KHÔNG đọc ".env.server" — service
-# postgres lấy POSTGRES_* qua substitution nên thiếu cờ này thì lần khởi tạo
-# volume ĐẦU TIÊN sẽ fail (postgres từ chối mật khẩu rỗng). Stack đã init rồi
-# thì POSTGRES_* không còn được dùng nữa, quên cờ cũng không ảnh hưởng.
+# ALWAYS run Compose with "--env-file .env.server". Compose automatically reads
+# only .env for ${...} substitution, not .env.server. PostgreSQL receives
+# POSTGRES_* through substitution, so omitting the flag during the FIRST volume
+# initialization fails because PostgreSQL rejects an empty password. Once the
+# stack is initialized, those values are no longer used for initialization.
 #
-# Trước khi "docker compose build" / "up" trên VPS:
-#   1. cp .env.server.example .env.server, điền giá trị thật
+# Before running "docker compose build" or "up" on the VPS:
+#   1. cp .env.server.example .env.server and populate real values
 #   2. docker compose --env-file .env.server build
 #   3. docker compose --env-file .env.server run --rm api npx prisma migrate deploy
 #   4. docker compose --env-file .env.server up -d
 #
-# depends_on chỉ định THỨ TỰ KHỞI ĐỘNG container, KHÔNG chờ postgres "sẵn
-# sàng nhận kết nối" (không khai báo healthcheck) nên migrate luôn chạy tay
-# bằng lệnh ở bước 4 phía trên, không dựa vào depends_on để đợi DB.
+# depends_on controls container START ORDER but does not wait for PostgreSQL to
+# accept connections because no healthcheck is configured. Always run the
+# migration command manually; do not use depends_on as database readiness.
 
 services:
   api:
@@ -36,10 +35,10 @@ services:
 
   postgres:
     image: postgres:16-alpine
-    # KHÔNG env_file ở đây: .env.server chứa VERIFIER_PRIVATE_KEY,
-    # RELAYER_PRIVATE_KEY, SESSION_SECRET, ALIAS_ENCRYPTION_KEY... mà container
-    # DB không cần. Chỉ nạp đúng 3 biến postgres init, đọc qua variable
-    # substitution của compose (yêu cầu --env-file .env.server, xem đầu file).
+    # Do not attach env_file here. .env.server contains signer/session secrets
+    # that the database container does not need. Load only the three PostgreSQL
+    # initialization values through Compose substitution, which requires
+    # --env-file .env.server as documented above.
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-veyapay}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}

@@ -150,9 +150,6 @@ export default function SendScreen() {
     return () => navigation.setOptions({ tabBarStyle: undefined });
   }, [navigation, step]);
 
-  // Nhận deep link từ QR "Receive" (veyapay://send?to=@username, xem
-  // apps/mobile/app/receive.tsx) — chỉ tự điền khi field còn trống, không ghi
-  // đè lúc user đã tự gõ hoặc đã qua bước recipient.
   useEffect(() => {
     const to = Array.isArray(params.to) ? params.to[0] : params.to;
     if (to && step === 'recipient' && !aliasInput) {
@@ -655,9 +652,6 @@ function ReviewRow({ label, value, mono = false, icon, compact = false }: { labe
 }
 
 const styles = StyleSheet.create({
-  // The tab bar is absolutely positioned (72px high + 10px bottom), so tab
-  // screens must reserve space for their final CTA instead of rendering it
-  // underneath the navigation hit target.
   flowContent: { paddingBottom: spacing[20] },
   tabContent: { paddingBottom: layout.tabBarContentInset },
   tabKeyboardContent: { flex: 1, paddingBottom: layout.tabBarContentInset },

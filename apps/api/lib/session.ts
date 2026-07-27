@@ -1,11 +1,8 @@
-// Session cookie ký bằng Web Crypto (HMAC-SHA256), KHÔNG dùng node:crypto vì
-// middleware.ts chạy Edge runtime (không hỗ trợ node:crypto) còn Web Crypto
-// (globalThis.crypto.subtle) chạy được ở cả Edge lẫn Node. Xem M2 plan.
 
 export const SESSION_COOKIE_NAME = "veyapay_session";
 
-const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 ngày
-const CHALLENGE_TTL_SECONDS = 5 * 60; // 5 phút, đủ 1 lần ký passkey rồi hết hạn
+const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const CHALLENGE_TTL_SECONDS = 5 * 60;
 
 export interface SessionPayload {
   userId: string;
@@ -26,7 +23,7 @@ function getSessionSecret(): string {
   const secret = process.env.SESSION_SECRET;
   if (!secret) {
     throw new Error(
-      "Thiếu SESSION_SECRET trong env — không thể tạo/verify session. Xem apps/api/.env.example.",
+      "Missing SESSION_SECRET in the environment — sessions cannot be created or verified. See apps/api/.env.example.",
     );
   }
   return secret;
@@ -71,7 +68,6 @@ async function getHmacKey(): Promise<CryptoKey> {
   );
 }
 
-/** Tạo session token dạng `<payload base64url>.<signature base64url>`. */
 export async function createSessionToken(params: {
   userId: string;
   smartAccountAddress: string;
@@ -98,19 +94,15 @@ export async function createSessionToken(params: {
   return `${payloadEncoded}.${signatureEncoded}`;
 }
 
-/** Message người dùng thực sự ký bằng passkey, derive tất định từ payload đã
- * xác thực HMAC, server không bao giờ trust message do client tự gửi lên. */
 function buildChallengeMessage(payload: AuthChallengePayload): string {
   return [
-    "VeyaPay đăng nhập",
-    `Địa chỉ: ${payload.smartAccountAddress}`,
+    "VeyaPay sign-in",
+    `Address: ${payload.smartAccountAddress}`,
     `Nonce: ${payload.nonce}`,
-    `Hết hạn: ${payload.exp}`,
+    `Expires: ${payload.exp}`,
   ].join("\n");
 }
 
-/** Phát challenge (HMAC-signed, không lưu DB) ràng buộc theo 1 địa chỉ smart
- * account cụ thể + hết hạn ngắn, chống replay/đoán address. */
 export async function createAuthChallenge(
   smartAccountAddress: string,
 ): Promise<{ challenge: string; message: string }> {
@@ -143,8 +135,6 @@ export async function createAuthChallenge(
   };
 }
 
-/** Verify challenge token (chữ ký HMAC + hạn + đúng address). Trả về message
- * tất định mà chữ ký passkey phải khớp, null nếu challenge không hợp lệ. */
 export async function verifyAuthChallenge(
   challenge: string | undefined | null,
   smartAccountAddress: string,
@@ -181,7 +171,6 @@ export async function verifyAuthChallenge(
   }
 }
 
-/** Verify session token; trả về payload nếu hợp lệ + chưa hết hạn, null nếu không. */
 export async function verifySessionToken(
   token: string | undefined | null,
 ): Promise<SessionPayload | null> {

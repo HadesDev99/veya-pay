@@ -62,24 +62,16 @@ export const layout = {
   androidReviewWidth: 360,
   tabBarHeight: 72,
   tabBarBottom: 10,
-  // Absolute tab bar includes the platform bottom safe area; its 52px active
-  // control rises above the nominal 72px bar. Reserve the full visual/hit area
-  // for every tab screen CTA.
   tabBarContentInset: 136,
 } as const;
 
-// Figma "03 — Motion" (node 359:2). Motion contract: 120ms press,
-// 200ms local state, 320ms terminal emphasis. Success never advances on a
-// timer; reduced motion removes translate/scale but keeps copy and state.
 export const motion = {
   instant: 0,
   fast: 120,
   standard: 200,
   emphasis: 320,
   reduced: 0,
-  // distance/default 8–16px: short spatial cue for enter transitions
   distance: 12,
-  // loop/processing 1.2s: only while an authoritative state is in flight
   loopProcessing: 1200,
 } as const;
 

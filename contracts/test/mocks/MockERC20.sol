@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-/// @notice Minimal ERC20 mock for tests, standing in for USDC (6 decimals).
 contract MockERC20 {
     string public constant name = "Mock USDC";
     string public constant symbol = "mUSDC";

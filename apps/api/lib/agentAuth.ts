@@ -1,9 +1,3 @@
-// Server-only. Xác thực AI agent gọi Agent API (F2) bằng API key tĩnh trong env,
-// KHÔNG dùng session/passkey như người dùng. Agent giữ ví EOA RIÊNG ở phía nó
-// (agent client) và tự ký tx — backend chỉ prepare/verify/email, KHÔNG ký thay
-// (bất biến CLAUDE.md). File này map key hợp lệ tới 1 User "agent" cố định
-// (smartAccountAddress = AGENT_WALLET_ADDRESS) để mọi claim agent tạo có sender
-// nhất quán. KHÔNG import từ client component.
 
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { NextRequest } from "next/server";
@@ -14,32 +8,24 @@ const ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
 const AGENT_USERNAME = "agent";
 const AGENT_DISPLAY_NAME = "AI Agent";
 
-/** Số claim pending đồng thời tối đa cho agent — chặn vòng lặp điên (F2 §4).
- * Env override được, mặc định 10. */
 export function getAgentMaxPending(): number {
   const n = Number(process.env.AGENT_MAX_PENDING);
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : 10;
 }
 
-/** Trần số USDC (người-đọc) mỗi lần gửi (F2 §4). Env override, mặc định 100. */
 export function getAgentMaxAmountUsdc(): number {
   const n = Number(process.env.AGENT_MAX_AMOUNT_USDC);
   return Number.isFinite(n) && n > 0 ? n : 100;
 }
 
-/** LUÔN trả lowercase: mọi luồng khác canonicalize địa chỉ về lowercase, mà
- *  unique index của Postgres thì case-sensitive, nên env viết dạng checksum EIP-55
- *  sẽ tạo ra User "agent" thứ hai (và claim/activity phân mảnh theo 2 địa chỉ). */
 export function getAgentWalletAddress(): string {
   const address = process.env.AGENT_WALLET_ADDRESS;
   if (!address || !ADDRESS_REGEX.test(address)) {
-    throw new Error("Thiếu/sai AGENT_WALLET_ADDRESS trong env — xem apps/api/.env.example.");
+    throw new Error("Missing or invalid AGENT_WALLET_ADDRESS in the environment — see apps/api/.env.example.");
   }
   return address.toLowerCase();
 }
 
-/** So sánh API key theo hằng thời gian: hash cả 2 về digest cố định độ dài rồi
- * timingSafeEqual — không rò độ dài/nội dung key qua thời gian phản hồi. */
 function apiKeyMatches(provided: string, expected: string): boolean {
   const a = createHash("sha256").update(provided).digest();
   const b = createHash("sha256").update(expected).digest();
@@ -50,14 +36,10 @@ export type AgentAuthResult =
   | { ok: true; user: User; walletAddress: string }
   | { ok: false; status: number };
 
-/** Xác thực request agent qua header x-api-key. Trả 401 nếu thiếu/sai key,
- * 500 nếu env chưa cấu hình. Khi hợp lệ, đảm bảo có User "agent" (upsert theo
- * smartAccountAddress) và trả về user + walletAddress. Không lộ chi tiết lỗi. */
 export async function authenticateAgent(request: NextRequest): Promise<AgentAuthResult> {
   const expectedKey = process.env.AGENT_API_KEY;
   if (!expectedKey) {
-    // Cấu hình thiếu — coi như agent API tắt, trả 401 chung (không lộ nguyên nhân).
-    console.error("authenticateAgent: thiếu AGENT_API_KEY trong env.");
+    console.error("authenticateAgent: AGENT_API_KEY is missing from the environment.");
     return { ok: false, status: 401 };
   }
 
@@ -78,9 +60,6 @@ export async function authenticateAgent(request: NextRequest): Promise<AgentAuth
   return { ok: true, user, walletAddress };
 }
 
-/** Lấy (hoặc tạo) User agent theo smartAccountAddress = AGENT_WALLET_ADDRESS.
- * Không đổi schema. username "agent" đặt khi tạo mới; nếu trùng (đã có người
- * chiếm) thì tạo user không username để không vỡ luồng. */
 async function ensureAgentUser(walletAddress: string): Promise<User> {
   const existing = await prisma.user.findUnique({ where: { smartAccountAddress: walletAddress } });
   if (existing) return existing;
@@ -94,8 +73,6 @@ async function ensureAgentUser(walletAddress: string): Promise<User> {
       },
     });
   } catch {
-    // Đua tạo (2 request cùng lúc) hoặc username "agent" đã bị chiếm → thử lại
-    // đọc, rồi fallback tạo không username.
     const raced = await prisma.user.findUnique({ where: { smartAccountAddress: walletAddress } });
     if (raced) return raced;
     return prisma.user.create({

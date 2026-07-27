@@ -1,8 +1,3 @@
-// Chạy:
-//   cd apps/api && node --test --experimental-strip-types \
-//     --loader ./scripts/alias-loader.mjs lib/circleOwnerSignature.test.ts
-//
-// Không cần DB, không cần env, không gọi mạng.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -18,12 +13,6 @@ import {
   verifyCircleOwnerProof,
 } from "@/lib/circleOwnerSignature";
 
-// Cặp (owner EOA → Circle MSCA) LẤY TỪ ĐƯỜNG CHẠY THẬT, không phải tự bịa:
-//  - cặp 1: tài khoản đã proven live trên cả web lẫn mobile (D-011 spike + MB1).
-//  - cặp 2: user Dynamic đang có trong DB dev (Wallet.isCanonicalSigner →
-//    Wallet.isPrimaryReceive), tức MSCA do chính Circle cấp qua circle_getAddress.
-// Hai cặp này chốt rằng công thức CREATE2 chép từ SDK trùng khớp địa chỉ Circle
-// thật cấp. Nếu Circle đổi factory/plugin thì test này vỡ trước khi user vỡ.
 const LIVE_PAIRS: ReadonlyArray<{ eoa: Address; msca: string }> = [
   {
     eoa: "0x91de4CCD689a1A0288e0eD4938b2B1aE5313053e",
@@ -35,8 +24,6 @@ const LIVE_PAIRS: ReadonlyArray<{ eoa: Address; msca: string }> = [
   },
 ];
 
-// Khoá test cố định (KHÔNG phải khoá thật, không giữ tiền), cần deterministic
-// để test lặp lại được.
 const ATTACKER_KEY =
   "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
 const OTHER_KEY =
@@ -44,11 +31,10 @@ const OTHER_KEY =
 
 const MESSAGE = "VeyaPay owner proof nonce=test-1234567890";
 
-test("computeCircleMscaAddress khớp địa chỉ Circle cấp trên đường chạy thật", () => {
+test("computeCircleMscaAddress matches the Circle-provided address on the production path", () => {
   for (const pair of LIVE_PAIRS) {
     assert.equal(computeCircleMscaAddress(pair.eoa), pair.msca);
     assert.equal(isCircleMscaOwnedBy(pair.msca, pair.eoa), true);
-    // Không phân biệt hoa/thường ở cả 2 phía.
     assert.equal(
       isCircleMscaOwnedBy(pair.msca.toUpperCase().replace("0X", "0x"), pair.eoa.toLowerCase()),
       true,
@@ -56,27 +42,21 @@ test("computeCircleMscaAddress khớp địa chỉ Circle cấp trên đường 
   }
 });
 
-test("MSCA của EOA khác thì KHÔNG khớp", () => {
+test("an MSCA derived from a different EOA does not match", () => {
   assert.equal(isCircleMscaOwnedBy(LIVE_PAIRS[0]!.msca, LIVE_PAIRS[1]!.eoa), false);
   assert.equal(isCircleMscaOwnedBy(LIVE_PAIRS[1]!.msca, LIVE_PAIRS[0]!.eoa), false);
 });
 
-test("input rác thì fail closed, không throw", () => {
+test("invalid input fails closed without throwing", () => {
   assert.equal(isCircleMscaOwnedBy("0xnothex", LIVE_PAIRS[0]!.eoa), false);
-  assert.equal(isCircleMscaOwnedBy(LIVE_PAIRS[0]!.msca, "khong-phai-dia-chi"), false);
+  assert.equal(isCircleMscaOwnedBy(LIVE_PAIRS[0]!.msca, "not-an-address"), false);
   assert.equal(isCircleMscaOwnedBy("", ""), false);
 });
 
-// ── Lỗ hổng chính: attacker login bằng tài khoản Dynamic CỦA CHÍNH MÌNH (email
-// OTP mở cho mọi người) nên có canonical EOA hợp lệ + khoá riêng trong tay, rồi
-// khai mscaAddress = địa chỉ nạn nhân. Replay-safe hash là hàm THUẦN của
-// (mscaAddress, chainId, message) nên attacker tính offline và ký được.
-test("EOA attacker ký challenge cho MSCA nó KHÔNG sở hữu ⇒ BỊ TỪ CHỐI", async () => {
+test("an attacker EOA signing for an MSCA it does not own is rejected", async () => {
   const attacker = privateKeyToAccount(ATTACKER_KEY);
-  const victimMsca = LIVE_PAIRS[0]!.msca as Address; // không phải MSCA của attacker
+  const victimMsca = LIVE_PAIRS[0]!.msca as Address;
 
-  // Attacker ký y hệt cách client thật ký (personal_sign lên replay-safe hash).
-  // Ký được là chuyện bình thường, điều quan trọng là server phải từ chối.
   const signature = await attacker.signMessage({ message: MESSAGE });
 
   const proof = await verifyCircleOwnerProof({
@@ -90,7 +70,7 @@ test("EOA attacker ký challenge cho MSCA nó KHÔNG sở hữu ⇒ BỊ TỪ CH
   assert.equal(proof.ok === false && proof.reason, "address_binding");
 });
 
-test("REGRESSION: predicate cũ (chỉ recover) đã CHO QUA đúng ca tấn công đó", async () => {
+test("REGRESSION: the old recover-only predicate accepted that exact attack", async () => {
   const attacker = privateKeyToAccount(ATTACKER_KEY);
   const victimMsca = LIVE_PAIRS[0]!.msca as Address;
   const signature = await attacker.signMessage({ message: MESSAGE });
@@ -106,11 +86,10 @@ test("REGRESSION: predicate cũ (chỉ recover) đã CHO QUA đúng ca tấn cô
     recovered.prefixedReplaySafe === attacker.address.toLowerCase() ||
     recovered.plain === attacker.address.toLowerCase();
 
-  // Chốt lại vì sao phải vá: recover-only nói "đúng owner" cho MSCA của người khác.
   assert.equal(legacyOwnsMsca, true);
 });
 
-test("attacker không chiếm được cả MSCA chưa từng xuất hiện trong DB", async () => {
+test("an attacker cannot claim an MSCA that has never appeared in the database", async () => {
   const attacker = privateKeyToAccount(ATTACKER_KEY);
   const squatTarget = "0x00000000000000000000000000000000deadbeef" as Address;
   const signature = await attacker.signMessage({ message: MESSAGE });
@@ -125,15 +104,10 @@ test("attacker không chiếm được cả MSCA chưa từng xuất hiện tron
   assert.equal(proof.ok === false && proof.reason, "address_binding");
 });
 
-// ── Luồng thật phải KHÔNG bị chặn. Mobile ký qua Circle
-// toCircleSmartAccount().signMessage() → owner.sign shim → personal_sign lên
-// replay-safe hash (nhánh prefixedReplaySafe). Giữ đủ 3 nhánh ký để không phá
-// client đang chạy.
-test("owner ký cho ĐÚNG MSCA của mình ⇒ CHẤP NHẬN (cả 3 dạng ký)", async () => {
+test("an owner signing for the correct MSCA is accepted for all three signature forms", async () => {
   const owner = privateKeyToAccount(ATTACKER_KEY);
   const ownMsca = computeCircleMscaAddress(owner.address) as Address;
 
-  // (a) plain: ký thẳng message.
   const plainSig = await owner.signMessage({ message: MESSAGE });
   const plainProof = await verifyCircleOwnerProof({
     canonicalEoa: owner.address,
@@ -143,7 +117,6 @@ test("owner ký cho ĐÚNG MSCA của mình ⇒ CHẤP NHẬN (cả 3 dạng ký
   });
   assert.equal(plainProof.ok, true);
 
-  // (b) prefixedReplaySafe: đúng cái client RN đang tạo hôm nay.
   const replaySafeHash = circleReplaySafeHashForTest({
     address: ownMsca,
     message: MESSAGE,
@@ -157,7 +130,6 @@ test("owner ký cho ĐÚNG MSCA của mình ⇒ CHẤP NHẬN (cả 3 dạng ký
   });
   assert.equal(prefixedProof.ok, true);
 
-  // (c) replaySafe: ký raw hash (owner.sign chuẩn, không prefix EIP-191).
   const rawSig = await owner.sign({ hash: replaySafeHash });
   const rawProof = await verifyCircleOwnerProof({
     canonicalEoa: owner.address,
@@ -167,11 +139,10 @@ test("owner ký cho ĐÚNG MSCA của mình ⇒ CHẤP NHẬN (cả 3 dạng ký
   });
   assert.equal(rawProof.ok, true);
 
-  // Kiểm tra chéo: hash ký ở (b) đúng là hash lên MSCA đó.
   assert.notEqual(replaySafeHash, hashMessage(MESSAGE));
 });
 
-test("đúng MSCA nhưng chữ ký của khoá khác ⇒ từ chối vì signature", async () => {
+test("the correct MSCA with a different key signature is rejected", async () => {
   const owner = privateKeyToAccount(ATTACKER_KEY);
   const stranger = privateKeyToAccount(OTHER_KEY);
   const ownMsca = computeCircleMscaAddress(owner.address) as Address;

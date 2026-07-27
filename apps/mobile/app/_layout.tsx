@@ -1,8 +1,3 @@
-// MB1: root layout, bọc toàn app trong WalletProvider (context Dynamic
-// auth + EOA + MSCA dùng chung mọi màn, xem apps/mobile/context/WalletProvider.tsx)
-// và khai báo Stack cho nhóm tabs (Home/Send/Activity), màn Claim placeholder
-// (nhận param id, làm thật ở MB4), và màn spike cũ /dev-spike (giữ nguyên,
-// xem README).
 import { LogBox } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -10,9 +5,6 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { WalletProvider } from '../context/WalletProvider';
-// Dev-only: banner LogBox "Open debugger to view warnings" đè lên CTA cuối
-// màn hình (không debugger attached), gây khó bấm khi test tay/QA. Không ảnh
-// hưởng production (__DEV__ only).
 if (__DEV__) {
   LogBox.ignoreAllLogs(true);
 }

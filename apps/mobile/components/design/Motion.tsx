@@ -9,9 +9,6 @@ import {
 
 import { motion } from '../../theme';
 
-// Figma "03 — Motion" contract: 120ms press, 200ms local state, 320ms
-// terminal emphasis, 1.2s processing loop. Reduced motion removes
-// translate/scale but always preserves copy and authoritative state.
 
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -80,8 +77,6 @@ export function FadeSlideIn({
   );
 }
 
-// Terminal-state emphasis (receipt icon, confirmed capsule). Only mount this
-// once the authoritative terminal state is known — never on a timer.
 export function SuccessEmphasis({
   children,
   style,
@@ -122,8 +117,6 @@ export function SuccessEmphasis({
   );
 }
 
-// 1.2s soft opacity loop. Use only while a real in-flight state is shown;
-// static under reduced motion (copy and status colors carry the state).
 export function ProcessingPulse({
   children,
   active = true,

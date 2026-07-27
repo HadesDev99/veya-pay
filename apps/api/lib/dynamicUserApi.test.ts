@@ -1,10 +1,3 @@
-// Unit tests cho resolveVerifiedCredentials (D-011 G4-3). Mock fetch (không gọi
-// mạng, không DB). File import "@/lib/dynamicJwt" (alias) nên cần alias loader
-// khi chạy trực tiếp bằng node --test. Chạy:
-//   cd apps/api && node --test --experimental-strip-types --loader <alias-loader.mjs> \
-//     lib/dynamicUserApi.test.ts
-// (Node >= 22 tự strip type; file bị loại khỏi next build qua tsconfig exclude.
-//  2 test retry cố ý mất ~300ms-1s do backoff thật, không mock timer.)
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -29,7 +22,6 @@ function identity(
   };
 }
 
-// Response-like tối thiểu (chỉ ok/status/json được dùng).
 function fetchReturning(status: number, body: unknown): typeof fetch {
   return (async () => ({
     ok: status >= 200 && status < 300,
@@ -42,7 +34,6 @@ const throwingFetch: typeof fetch = (() => {
   throw new Error("fetch must not be called");
 }) as unknown as typeof fetch;
 
-// API thật trả snake_case; extractCredentials chấp cả snake/camel.
 const apiUser = {
   user: {
     id: "dyn-user-123",
@@ -54,7 +45,7 @@ const apiUser = {
         chain: "EVM",
         wallet_provider: "embeddedWallet",
         embedded_wallet_id: "ew-1",
-        email: "secret@example.com", // PII — phải bị bỏ
+        email: "secret@example.com",
       },
       {
         id: "vc-email",
@@ -66,7 +57,7 @@ const apiUser = {
   },
 };
 
-test("token đầy đủ (creds có sẵn trong JWT) ⇒ dùng luôn, KHÔNG gọi API", async () => {
+test("a complete token uses JWT credentials without calling the API", async () => {
   const inline: DynamicVerifiedCredential[] = [
     {
       address: "0xbbbb000000000000000000000000000000000002",
@@ -84,7 +75,7 @@ test("token đầy đủ (creds có sẵn trong JWT) ⇒ dùng luôn, KHÔNG g�
   assert.equal(creds, inline);
 });
 
-test("token minify ⇒ nạp từ Dynamic API, map credential, BỎ PII", async () => {
+test("a minimized token loads Dynamic API credentials, maps them, and removes PII", async () => {
   process.env.DYNAMIC_API_TOKEN = "test-api-token";
   const creds = await resolveVerifiedCredentials(
     identity({
@@ -97,12 +88,11 @@ test("token minify ⇒ nạp từ Dynamic API, map credential, BỎ PII", async 
   assert.equal(embedded?.address, "0xAAaa000000000000000000000000000000000001");
   assert.equal(embedded?.walletProvider, "embeddedWallet");
   assert.equal(embedded?.format, "blockchain");
-  // Không rò email/PII vào credential rút gọn.
   const serialized = JSON.stringify(creds);
   assert.ok(!serialized.includes("secret@example.com"), "email leaked");
 });
 
-test("thiếu DYNAMIC_API_TOKEN ⇒ config_missing (fail-closed)", async () => {
+test("missing DYNAMIC_API_TOKEN returns config_missing and fails closed", async () => {
   const saved = process.env.DYNAMIC_API_TOKEN;
   delete process.env.DYNAMIC_API_TOKEN;
   try {
@@ -116,9 +106,8 @@ test("thiếu DYNAMIC_API_TOKEN ⇒ config_missing (fail-closed)", async () => {
   }
 });
 
-test("hash bucket JWT khai nhưng API thiếu format ⇒ credential_mismatch", async () => {
+test("a JWT hash bucket missing from the API response returns credential_mismatch", async () => {
   process.env.DYNAMIC_API_TOKEN = "test-api-token";
-  // JWT khai có email bucket, nhưng API chỉ trả blockchain ⇒ lệch.
   const blockchainOnly = {
     user: { verifiedCredentials: [apiUser.user.verifiedCredentials[0]] },
   };
@@ -146,9 +135,7 @@ test("Dynamic API 404 ⇒ not_found", async () => {
   );
 });
 
-// 5xx/429 giờ retry 2 lần (backoff 300ms/700ms) trước khi ném api_error ⇒ test
-// này mất ~1s (chấp nhận được cho unit test, không mock timer).
-test("Dynamic API 5xx liên tục ⇒ retry hết lượt rồi mới api_error", async () => {
+test("persistent Dynamic API 5xx responses exhaust retries before api_error", async () => {
   process.env.DYNAMIC_API_TOKEN = "test-api-token";
   let calls = 0;
   const alwaysFails: typeof fetch = (async () => {
@@ -159,10 +146,10 @@ test("Dynamic API 5xx liên tục ⇒ retry hết lượt rồi mới api_error"
     () => resolveVerifiedCredentials(identity(), { fetchImpl: alwaysFails }),
     (err: unknown) => err instanceof DynamicCredentialError && err.code === "api_error",
   );
-  assert.equal(calls, 3, "phải thử tối đa 3 lần (1 + 2 retry)");
+  assert.equal(calls, 3, "must attempt at most 3 calls (1 initial + 2 retries)");
 });
 
-test("429 thoáng qua rồi 200 ⇒ retry thành công, không ném lỗi", async () => {
+test("a transient 429 followed by 200 retries successfully", async () => {
   process.env.DYNAMIC_API_TOKEN = "test-api-token";
   let calls = 0;
   const flaky: typeof fetch = (async () => {
@@ -173,11 +160,11 @@ test("429 thoáng qua rồi 200 ⇒ retry thành công, không ném lỗi", asyn
     return { ok: true, status: 200, json: async () => apiUser };
   }) as unknown as typeof fetch;
   const creds = await resolveVerifiedCredentials(identity(), { fetchImpl: flaky });
-  assert.equal(calls, 2, "phải retry đúng 1 lần rồi thành công");
+  assert.equal(calls, 2, "must retry exactly once before succeeding");
   assert.equal(creds.length, 2);
 });
 
-test("404 KHÔNG retry ⇒ not_found ngay lần gọi đầu", async () => {
+test("a 404 is not retried and returns not_found on the first call", async () => {
   process.env.DYNAMIC_API_TOKEN = "test-api-token";
   let calls = 0;
   const notFound: typeof fetch = (async () => {
@@ -188,10 +175,10 @@ test("404 KHÔNG retry ⇒ not_found ngay lần gọi đầu", async () => {
     () => resolveVerifiedCredentials(identity(), { fetchImpl: notFound }),
     (err: unknown) => err instanceof DynamicCredentialError && err.code === "not_found",
   );
-  assert.equal(calls, 1, "404 không được retry");
+  assert.equal(calls, 1, "404 must not be retried");
 });
 
-test("fetch throw (network) thoáng qua rồi thành công ⇒ retry, không lỗi", async () => {
+test("a transient network fetch error retries and then succeeds", async () => {
   process.env.DYNAMIC_API_TOKEN = "test-api-token";
   let calls = 0;
   const flakyNetwork: typeof fetch = (async () => {

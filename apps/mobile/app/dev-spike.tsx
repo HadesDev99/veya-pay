@@ -1,21 +1,3 @@
-// D-011 SPIKE: "Circle-in-RN". Màn hình spike gốc (trước đây là App.tsx ở
-// root), giữ NGUYÊN logic đã PASS end-to-end trên Arc Testnet (xem
-// apps/mobile/README.md: (a) login email OTP qua Dynamic, (b) hiện canonical EOA
-// + địa chỉ MSCA, (c) nút gửi 1 sponsored userOp test. Log từng bước ra UI,
-// không nuốt lỗi.
-//
-// Khác với App.tsx gốc CHỈ 2 chỗ (do chuyển thành 1 route trong app nhiều
-// màn thay vì màn duy nhất, xem apps/mobile/context/WalletProvider.tsx):
-//   1. KHÔNG tự mount <dynamicClient.reactNative.WebView /> nữa - WalletProvider
-//      (bọc toàn app ở app/_layout.tsx) đã mount đúng 1 lần ở cấp root, sống
-//      suốt vòng đời app bất kể đang ở tab/route nào. Mount thêm ở đây sẽ tạo
-//      webview thứ 2 cho cùng 1 dynamicClient, không cần thiết.
-//   2. Bỏ nhánh early-return "thiếu env" - WalletProvider đã chặn ở cấp toàn
-//      app (route này không bao giờ mount được nếu thiếu env), giữ lại sẽ là
-//      dead code.
-// Toàn bộ effect/handler bên dưới vẫn tự chạy độc lập qua chính
-// useReactiveClient(dynamicClient) của màn này (không phụ thuộc
-// WalletProvider), đúng tinh thần "màn spike giữ nguyên" của task MB1.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -50,7 +32,6 @@ export default function DevSpikeScreen() {
     setSteps((prev) => [...prev, newStep(label, status, detail)]);
   }, []);
 
-  // ─── Bước 1: SDK init (webview bridge) ─────────────────────────────────
   const initLoggedRef = useRef(false);
   useEffect(() => {
     if (sdk.loaded && !initLoggedRef.current) {
@@ -62,7 +43,6 @@ export default function DevSpikeScreen() {
     }
   }, [sdk.loaded, sdk.error, pushStep]);
 
-  // ─── Email / OTP form state ─────────────────────────────────────────────
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -71,16 +51,16 @@ export default function DevSpikeScreen() {
 
   async function handleSendOtp() {
     if (!email.trim()) {
-      pushStep('Gửi mã OTP', 'error', 'Email không được để trống.');
+      pushStep('Send OTP', 'error', 'Email cannot be empty.');
       return;
     }
     setSendingOtp(true);
     try {
       await dynamicClient.auth.email.sendOTP(email.trim());
       setOtpSent(true);
-      pushStep('Gửi mã OTP', 'ok', `Đã gửi tới ${email.trim()}`);
+      pushStep('Send OTP', 'ok', `Sent to ${email.trim()}`);
     } catch (err) {
-      pushStep('Gửi mã OTP', 'error', errMessage(err));
+      pushStep('Send OTP', 'error', errMessage(err));
     } finally {
       setSendingOtp(false);
     }
@@ -88,17 +68,15 @@ export default function DevSpikeScreen() {
 
   async function handleVerifyOtp() {
     if (!otp.trim()) {
-      pushStep('Xác thực OTP', 'error', 'Mã OTP không được để trống.');
+      pushStep('Verify OTP', 'error', 'OTP cannot be empty.');
       return;
     }
     setVerifyingOtp(true);
     try {
       await dynamicClient.auth.email.verifyOTP(otp.trim());
-      pushStep('Xác thực OTP', 'ok');
-      // authenticatedUser sẽ cập nhật reactive qua useReactiveClient, effect
-      // bên dưới lo tiếp phần ví.
+      pushStep('Verify OTP', 'ok');
     } catch (err) {
-      pushStep('Xác thực OTP', 'error', errMessage(err));
+      pushStep('Verify OTP', 'error', errMessage(err));
     } finally {
       setVerifyingOtp(false);
     }
@@ -107,19 +85,14 @@ export default function DevSpikeScreen() {
   async function handleResendOtp() {
     try {
       dynamicClient.auth.email.resendOTP();
-      pushStep('Gửi lại mã OTP', 'ok');
+      pushStep('Resend OTP', 'ok');
     } catch (err) {
-      pushStep('Gửi lại mã OTP', 'error', errMessage(err));
+      pushStep('Resend OTP', 'error', errMessage(err));
     }
   }
 
-  // Dùng chung cho bước 2 (ensure wallet) và bước 3 (bridge). Đọc trực tiếp từ
-  // wallets.userWallets/primary (reactive) - đây là tín hiệu đã quan sát thực
-  // tế là đáng tin cậy: hiện đúng địa chỉ EOA ngay cả ở lần chạy mà
-  // wallets.embedded.hasWallet còn sai (xem README "Blocker #3").
   const evmWallet = wallets.userWallets.find((w) => w.chain === 'EVM') ?? wallets.primary;
 
-  // ─── Bước 2: sau khi Dynamic auth xong -> đảm bảo có embedded wallet ────
   const authLoggedRef = useRef(false);
   const walletEnsureRef = useRef(false);
   useEffect(() => {
@@ -130,56 +103,28 @@ export default function DevSpikeScreen() {
     }
     if (!authLoggedRef.current) {
       authLoggedRef.current = true;
-      pushStep('Đăng nhập Dynamic thành công', 'ok', auth.authenticatedUser.email ?? undefined);
+      pushStep('Dynamic sign-in succeeded', 'ok', auth.authenticatedUser.email ?? undefined);
     }
     if (walletEnsureRef.current) return;
-    // FIX (test tay lần 2, theo góp ý điều phối): TRƯỚC ĐÂY chỉ gate bằng
-    // wallets.embedded.hasWallet - cờ này quan sát thực tế có thể chưa kịp
-    // đồng bộ ngay sau login dù ví EVM đã tồn tại thật (user tạo ví từ web).
-    // Bằng chứng: log "Canonical EOA sẵn sàng" hiện đúng địa chỉ 0x91de4...
-    // ngay cả ở lần createWallet() fail "Chain is required" / "already
-    // exists" - nghĩa là wallets.userWallets/primary đã có dữ liệu đúng trước
-    // khi hasWallet phản ánh kịp. Docs Dynamic RN
-    // (react-native/reference/wallets/embedded-wallets, ví dụ
-    // "Creating and Getting the Wallet") cũng check CẢ HAI
-    // (`wallet && wallets.embedded.hasWallet`), không chỉ hasWallet đơn lẻ.
-    // Web xử lý đúng pattern này bằng getChainsMissingWaasWalletAccounts()
-    // trước khi tạo (xem mobile WalletProvider session effect) - ở đây
-    // dùng evmWallet (đã có) + hasWallet làm tín hiệu "đã có ví", CHỈ tạo mới
-    // khi cả 2 đều không nhận diện được ví nào.
     if (evmWallet || wallets.embedded.hasWallet) return;
     walletEnsureRef.current = true;
     (async () => {
-      pushStep('Tạo embedded wallet (WaaS)', 'pending');
+      pushStep('Create embedded wallet (WaaS)', 'pending');
       try {
-        // Round-trip await thật (không chỉ đọc state reactive có thể chưa
-        // sync) ngay trước khi tạo - lớp phòng thủ cuối để không tạo trùng ví
-        // đã tồn tại, dùng đúng API Dynamic liệt kê (getWallet trả về
-        // BaseWallet | null, xem @dynamic-labs/webview-messages
-        // EmbeddedWalletsModuleMessages).
         const existing = await dynamicClient.wallets.embedded.getWallet();
         if (existing) {
-          pushStep('Tạo embedded wallet (WaaS)', 'ok', `Ví đã có sẵn: ${existing.address}`);
+          pushStep('Create embedded wallet (WaaS)', 'ok', `Existing wallet: ${existing.address}`);
         } else {
-          // FIX (test tay lần 1): createWallet() không tham số fail với lỗi
-          // thật "Chain is required to create a V3 wallet" (xác nhận qua
-          // Metro log, KHÔNG PHẢI ở bước bridge như chẩn đoán ban đầu). `chain`
-          // ở đây là keyof EmbeddedWalletChainEnum ('Evm'/'Sol'/'Sui'/...),
-          // một họ VM, KHÁC evmNetworks (khai báo network cụ thể ở
-          // dynamicClient.ts). Cần cả 2: chain: 'Evm' để tạo được ví,
-          // evmNetworks để bridge sau đó nhận đúng Arc Testnet. Xem README
-          // "Blocker #2".
           await dynamicClient.wallets.embedded.createWallet({ chain: 'Evm' });
-          pushStep('Tạo embedded wallet (WaaS)', 'ok');
+          pushStep('Create embedded wallet (WaaS)', 'ok');
         }
       } catch (err) {
         walletEnsureRef.current = false;
-        pushStep('Tạo embedded wallet (WaaS)', 'error', errMessage(err));
+        pushStep('Create embedded wallet (WaaS)', 'error', errMessage(err));
       }
     })();
   }, [auth.authenticatedUser, evmWallet, wallets.embedded.hasWallet, pushStep]);
 
-  // ─── Bước 3: có canonical EOA -> bridge sang Circle Modular Smart Account ─
   const [smartAccount, setSmartAccount] = useState<ToCircleSmartAccountReturnType | null>(null);
   const bridgingRef = useRef(false);
   const eoaLoggedRef = useRef<string | null>(null);
@@ -188,16 +133,13 @@ export default function DevSpikeScreen() {
     if (!evmWallet) return;
     if (eoaLoggedRef.current !== evmWallet.address) {
       eoaLoggedRef.current = evmWallet.address;
-      pushStep('Canonical EOA (embedded wallet) sẵn sàng', 'ok', evmWallet.address);
+      pushStep('Canonical EOA (embedded wallet) ready', 'ok', evmWallet.address);
     }
     if (bridgingRef.current || smartAccount) return;
     bridgingRef.current = true;
     (async () => {
       pushStep('Bridge sang Circle Modular Smart Account', 'pending');
       try {
-        // LƯU Ý: docs Dynamic RN ghi createWalletClient trả về WalletClient
-        // đồng bộ, nhưng type thật (SDK 4.93.0) trả Promise<WalletClient>.
-        // await mới đúng, thiếu await sẽ FAIL tsc --noEmit (đã gặp, xem README).
         const walletClient: WalletClient = await dynamicClient.viem.createWalletClient({
           wallet: evmWallet,
           chain: arcTestnet,
@@ -212,7 +154,6 @@ export default function DevSpikeScreen() {
     })();
   }, [evmWallet, smartAccount, pushStep]);
 
-  // ─── Bước 4: gửi 1 sponsored userOp test (thủ công, theo yêu cầu spike) ──
   const [sendingUserOp, setSendingUserOp] = useState(false);
   const [userOpResult, setUserOpResult] = useState<{ userOpHash: string; txHash: string } | null>(
     null,
@@ -221,13 +162,13 @@ export default function DevSpikeScreen() {
   async function handleSendTestUserOp() {
     if (!smartAccount) return;
     setSendingUserOp(true);
-    pushStep('Gửi sponsored userOp test', 'pending');
+    pushStep('Send sponsored userOp test', 'pending');
     try {
       const result = await sendPingUserOp(smartAccount);
       setUserOpResult(result);
-      pushStep('Gửi sponsored userOp test', 'ok', result.txHash);
+      pushStep('Send sponsored userOp test', 'ok', result.txHash);
     } catch (err) {
-      pushStep('Gửi sponsored userOp test', 'error', errMessage(err));
+      pushStep('Send sponsored userOp test', 'error', errMessage(err));
     } finally {
       setSendingUserOp(false);
     }
@@ -252,13 +193,13 @@ export default function DevSpikeScreen() {
         <Text style={styles.title}>VeyaPay: D-011 mobile spike</Text>
         <Text style={styles.subtitle}>Circle-in-RN: Dynamic embedded EOA → Circle MSCA</Text>
 
-        <Section title="Trạng thái SDK">
+        <Section title="SDK status">
           <Row label="SDK loaded" value={sdk.loaded ? 'true' : 'false'} />
           <Row label="Environment ID" value={shorten(DYNAMIC_ENVIRONMENT_ID)} />
         </Section>
 
         {!auth.authenticatedUser && (
-          <Section title="Đăng nhập (Email OTP)">
+          <Section title="Sign in (Email OTP)">
             {!otpSent ? (
               <>
                 <TextInput
@@ -270,11 +211,11 @@ export default function DevSpikeScreen() {
                   value={email}
                   onChangeText={setEmail}
                 />
-                <Button label="Gửi mã OTP" onPress={handleSendOtp} loading={sendingOtp} />
+                <Button label="Send OTP" onPress={handleSendOtp} loading={sendingOtp} />
               </>
             ) : (
               <>
-                <Text style={styles.hint}>Đã gửi mã 6 số tới {email.trim()}</Text>
+                <Text style={styles.hint}>A 6-digit code was sent to {email.trim()}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="123456"
@@ -282,10 +223,10 @@ export default function DevSpikeScreen() {
                   value={otp}
                   onChangeText={setOtp}
                 />
-                <Button label="Xác thực" onPress={handleVerifyOtp} loading={verifyingOtp} />
-                <Button label="Gửi lại mã" onPress={handleResendOtp} variant="ghost" />
+                <Button label="Verify" onPress={handleVerifyOtp} loading={verifyingOtp} />
+                <Button label="Resend code" onPress={handleResendOtp} variant="ghost" />
                 <Button
-                  label="Đổi email khác"
+                  label="Use a different email"
                   onPress={() => {
                     setOtpSent(false);
                     setOtp('');
@@ -298,12 +239,12 @@ export default function DevSpikeScreen() {
         )}
 
         {auth.authenticatedUser && (
-          <Section title="Ví">
-            <Row label="Canonical EOA" value={evmWallet?.address ?? 'đang chờ…'} mono />
-            <Row label="Circle MSCA" value={smartAccount?.address ?? 'đang chờ…'} mono />
+          <Section title="Wallet">
+            <Row label="Canonical EOA" value={evmWallet?.address ?? 'pending…'} mono />
+            <Row label="Circle MSCA" value={smartAccount?.address ?? 'pending…'} mono />
             {smartAccount && (
               <Button
-                label="Xem MSCA trên Arcscan"
+                label="View MSCA on Arcscan"
                 onPress={() => Linking.openURL(ARCSCAN_ADDRESS_URL(smartAccount.address))}
                 variant="ghost"
               />
@@ -314,11 +255,11 @@ export default function DevSpikeScreen() {
         {smartAccount && (
           <Section title="Sponsored userOp test">
             <Text style={styles.hint}>
-              Gửi 1 userOp vô hại (0 native token cho chính smart account) qua bundler/paymaster
-              Circle trên Arc Testnet.
+              Send a harmless userOp (0 native tokens to the smart account itself) through the Circle
+              bundler/paymaster on Arc Testnet.
             </Text>
             <Button
-              label="Gửi sponsored userOp test"
+              label="Send sponsored userOp test"
               onPress={handleSendTestUserOp}
               loading={sendingUserOp}
             />
@@ -327,7 +268,7 @@ export default function DevSpikeScreen() {
                 <Row label="userOpHash" value={userOpResult.userOpHash} mono />
                 <Row label="txHash" value={userOpResult.txHash} mono />
                 <Button
-                  label="Xem tx trên Arcscan"
+                  label="View transaction on Arcscan"
                   onPress={() => Linking.openURL(ARCSCAN_TX_URL(userOpResult.txHash))}
                   variant="ghost"
                 />
@@ -336,10 +277,10 @@ export default function DevSpikeScreen() {
           </Section>
         )}
 
-        {auth.authenticatedUser && <Button label="Đăng xuất / reset spike" onPress={handleReset} variant="ghost" />}
+        {auth.authenticatedUser && <Button label="Sign out / reset spike" onPress={handleReset} variant="ghost" />}
 
-        <Section title="Log từng bước">
-          {steps.length === 0 && <Text style={styles.hint}>Chưa có bước nào.</Text>}
+        <Section title="Step log">
+          {steps.length === 0 && <Text style={styles.hint}>No steps yet.</Text>}
           {steps.map((s) => (
             <View key={s.id} style={localStyles.logRow}>
               <Text style={statusStyle(s.status)}>{statusIcon(s.status)}</Text>
@@ -372,8 +313,6 @@ function statusStyle(status: StepStatus) {
   return localStyles.logIconPending;
 }
 
-// Style riêng của màn spike (log từng bước) - không dùng chung với màn khác
-// nên không đưa vào components/ui.tsx.
 const localStyles = StyleSheet.create({
   scroll: { padding: 20, paddingTop: 64, paddingBottom: 48, gap: 16 },
   logRow: { flexDirection: 'row', gap: 8, paddingVertical: 4 },

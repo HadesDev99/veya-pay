@@ -55,17 +55,6 @@ function shortHash(value: string) {
   return value.length > 16 ? `${value.slice(0, 10)}…${value.slice(-6)}` : value;
 }
 
-// MB9 fix: sau khi Google OAuth deep link quay lại app, màn claim remount ở
-// `/claim/<id>` KHÔNG kèm query — redirectPathname chỉ mang PATH (usePathname()
-// của expo-router bỏ query), nên `token` của useLocalSearchParams biến mất và
-// màn hình rơi vào nhánh "thiếu token": alert đỏ, nút disabled, claimPayment
-// early-return. Cache token theo claim id ở module scope (sống ngoài vòng đời
-// component, đủ để sống qua remount) rồi đọc lại khi params thiếu.
-//
-// KHÔNG BAO GIỜ nối `?token=` vào redirectPathname để "giữ" nó: token là
-// capability nhận tiền của claim; đưa nó vào URL OAuth là đẩy nó qua browser
-// history, Referer và log của provider. Cache in-memory là cách giữ token mà
-// không rời khỏi tiến trình app.
 const claimTokenCache = new Map<string, string>();
 
 export default function ClaimScreen() {
@@ -76,13 +65,7 @@ export default function ClaimScreen() {
   }>();
   const qaState = __DEV__ ? routeQaState : undefined;
   const router = useRouter();
-  // Deep link quay lại ĐÚNG màn claim đang mở (không phải '/'), nếu không user
-  // về Home và mất context lời mời đang nhận. CHỈ path — token không bao giờ
-  // được gắn vào đây (xem claimTokenCache).
   const pathname = usePathname();
-  // Token hiệu lực cho màn này: param khi link còn query, ngược lại đọc lại từ
-  // cache (đường quay về sau OAuth). Mọi nhánh phía dưới PHẢI dùng biến này,
-  // không dùng `token` trực tiếp.
   const claimToken = token ?? (id ? claimTokenCache.get(id) : undefined) ?? null;
   useEffect(() => {
     if (id && token) claimTokenCache.set(id, token);
@@ -100,8 +83,6 @@ export default function ClaimScreen() {
   const [otp, setOtp] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [loadingAction, setLoadingAction] = useState(false);
-  // MB9: tách khỏi actionError vì actionError đang được dùng làm `error` của
-  // TextField email/OTP ở stage identity.
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
 
@@ -213,10 +194,6 @@ export default function ClaimScreen() {
     }
   }
 
-  // MB9: Google login ở stage identity. Thành công thì auth.authenticatedUser đổi
-  // ⇒ nhánh `!wallet.isAuthenticated` bên dưới tự nhường chỗ cho stage preparing,
-  // đúng như sau verifyOtp. actionLock dùng chung với OTP để không mở song song
-  // 2 luồng đăng nhập.
   async function signInWithGoogle() {
     if (actionLock.current || googleBusy) return;
     actionLock.current = true;
@@ -589,7 +566,6 @@ function InfoPanel({ title, detail, icon }: { title: string; detail: string; ico
 }
 
 function ProgressRow({ title, detail, icon, tone = 'neutral' }: { title: string; detail: string; icon: 'check' | 'clock'; tone?: 'info' | 'neutral' }) {
-  // A clock on an info row is the in-flight step: it gets the 1.2s pulse.
   const inFlight = tone === 'info' && icon === 'clock';
   return (
     <View style={styles.progressRow}>

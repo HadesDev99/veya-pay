@@ -1,8 +1,3 @@
-// Server-only. Verifier ký EIP-712 claim authorization (không giữ tiền) +
-// relayer submit tx claim() sau khi có chữ ký đó (2 vai trò tách biệt theo
-// docs/SECURITY_PRIVACY.md §2 "Separate resolver and claim-verifier keys" +
-// comment sẵn có trong .env.example "verifier never holds funds").
-// KHÔNG import từ client component.
 
 import {
   BaseError,
@@ -22,7 +17,7 @@ import { buildResolutionTypedData, type ResolutionMessage } from "@/lib/resoluti
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`Thiếu ${name} trong env — xem apps/api/.env.example.`);
+    throw new Error(`Missing ${name} in the environment — see apps/api/.env.example.`);
   }
   return value;
 }
@@ -41,8 +36,6 @@ function getRelayerAccount() {
   return privateKeyToAccount(privateKey as Hex);
 }
 
-/** Ký EIP-712 ClaimAuthorization — domain khớp y hệt
- * contracts/src/ClaimEscrow.sol (`domainSeparator` trong constructor). */
 export async function signClaimAuthorization(params: {
   claimId: Hex;
   recipient: Address;
@@ -77,17 +70,11 @@ export async function signClaimAuthorization(params: {
   });
 }
 
-/** Ký EIP-712 Resolution cho direct transfer đến @username (M3,
- * docs/TECHNICAL_SPEC.md §5). Verifier attest "username này resolve ra recipient
- * address này, hạn tới expiresAt". Client verify chữ ký trước khi hiển thị
- * recipient để user xác nhận; server (record route) verify lại. */
 export async function signResolution(message: ResolutionMessage): Promise<Hex> {
   const verifier = getVerifierAccount();
   return verifier.signTypedData(buildResolutionTypedData(message));
 }
 
-/** Map lỗi revert onchain sang message thân thiện, không lộ chi tiết kỹ
- * thuật thô cho người nhận trên trang claim. */
 function friendlyRelayError(err: unknown): string {
   if (err instanceof BaseError) {
     const revertError = err.walk((e) => e instanceof ContractFunctionRevertedError);
@@ -95,29 +82,25 @@ function friendlyRelayError(err: unknown): string {
       const errorName = revertError.data?.errorName;
       switch (errorName) {
         case "ClaimNotPending":
-          return "Claim này đã được nhận hoặc hoàn tiền trước đó.";
+          return "This claim was already claimed or refunded.";
         case "ClaimExpired":
-          return "Claim đã hết hạn, không thể nhận nữa.";
+          return "This claim has expired and can no longer be claimed.";
         case "AuthorizationExpired":
-          return "Uỷ quyền nhận tiền đã hết hạn, thử lại từ đầu.";
+          return "The claim authorization has expired. Start again.";
         case "InvalidSignature":
-          return "Chữ ký xác thực không hợp lệ.";
+          return "The verification signature is invalid.";
         default:
-          return `Giao dịch nhận tiền bị từ chối onchain (${errorName ?? "không rõ lý do"}).`;
+          return `The claim transaction was rejected onchain (${errorName ?? "unknown reason"}).`;
       }
     }
-    return err.shortMessage ?? "Không gửi được giao dịch nhận tiền lên chain.";
+    return err.shortMessage ?? "Could not submit the claim transaction onchain.";
   }
-  return err instanceof Error ? err.message : "Không gửi được giao dịch nhận tiền lên chain.";
+  return err instanceof Error ? err.message : "Could not submit the claim transaction onchain.";
 }
 
-/** ClaimStatus enum onchain (khớp contracts/src/ClaimEscrow.sol). */
 const CHAIN_STATUS_CLAIMED = 2;
 const CHAIN_STATUS_REFUNDED = 3;
 
-// Arc RPC giới hạn eth_getLogs tối đa 10,000 block/lần → KHÔNG query
-// earliest→latest. Claim settle/refund xảy ra ngay sau deposit (vài block) nên
-// cửa sổ 9000 block gần nhất thừa phủ cho luồng demo. Trả fromBlock an toàn.
 const GETLOGS_MAX_RANGE = BigInt(9000);
 async function recentFromBlock(
   publicClient: ReturnType<typeof createPublicClient>,
@@ -126,10 +109,6 @@ async function recentFromBlock(
   return latest > GETLOGS_MAX_RANGE ? latest - GETLOGS_MAX_RANGE : BigInt(0);
 }
 
-/** Đọc trạng thái claim onchain theo claimId để tự chữa khi DB lệch với chain
- * (ví dụ relay claim() thành công nhưng update DB thất bại ngay sau đó, khiến
- * DB kẹt "pending" dù tiền đã chuyển). Nếu onchain đã Claimed, tra event
- * ClaimSettled để lấy recipient + txHash thật. Chain là nguồn sự thật. */
 export async function reconcileClaimFromChain(
   claimId: Hex,
 ): Promise<
@@ -153,8 +132,6 @@ export async function reconcileClaimFromChain(
     return { settled: false };
   }
 
-  // Đã Claimed onchain — lấy recipient + txHash từ event ClaimSettled (claimId
-  // là indexed nên filter rẻ). Lấy log cuối cùng cho chắc (chỉ có đúng 1).
   const logs = await publicClient.getContractEvents({
     address: escrowAddress,
     abi: claimEscrowAbi,
@@ -174,11 +151,6 @@ export async function reconcileClaimFromChain(
   };
 }
 
-/** Đọc trạng thái refund onchain theo claimId để tự chữa DB (M5). Refund do
- * chính sender ký qua smart account (KHÔNG qua relayer) nên server không giữ
- * txHash, đối chiếu chain là nguồn sự thật. Nếu onchain đã Refunded, tra event
- * ClaimRefunded lấy sender + txHash thật. sender onchain phải khớp senderAddress
- * đã ghi trong claim (contract chỉ hoàn về đúng sender, bất biến SPEC.md §5). */
 export async function reconcileRefundFromChain(
   claimId: Hex,
 ): Promise<
@@ -202,8 +174,6 @@ export async function reconcileRefundFromChain(
     return { refunded: false };
   }
 
-  // Đã Refunded onchain: lấy sender + txHash từ event ClaimRefunded (claimId
-  // indexed nên filter rẻ). Chỉ có đúng 1 log, lấy log cuối cho chắc.
   const logs = await publicClient.getContractEvents({
     address: escrowAddress,
     abi: claimEscrowAbi,
@@ -223,8 +193,6 @@ export async function reconcileRefundFromChain(
   };
 }
 
-/** Submit tx claim() bằng relayer wallet (chỉ trả gas, không tự ý claim được
- * nếu thiếu chữ ký verifier hợp lệ — verifier ký ở signClaimAuthorization). */
 export async function relayClaim(params: {
   claimId: Hex;
   recipient: Address;
@@ -256,7 +224,7 @@ export async function relayClaim(params: {
 
     const receipt = await publicClient.waitForTransactionReceipt({ hash });
     if (receipt.status !== "success") {
-      throw new Error("Giao dịch claim() thất bại onchain.");
+      throw new Error("The claim() transaction failed onchain.");
     }
     return receipt;
   } catch (err) {

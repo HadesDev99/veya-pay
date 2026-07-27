@@ -13,21 +13,16 @@ import {
   randomClaimId,
 } from "@/lib/claims";
 
-// POST (cần session): bước 1 của luồng gửi email-claim (M4). Tạo claimId +
-// hàng ClaimPayment(status=awaiting_deposit) trong DB, KHÔNG động chạm chain
-// ở đây — client tự ký approve+createClaim rồi gọi /notify sau khi có
-// depositTxHash (xem mobile send flow). Alias chỉ lưu dạng
-// encrypted+blind-index (SPEC.md §5), không bao giờ log.
 
 const AMOUNT_ATOMIC_REGEX = /^[0-9]+$/;
-const MAX_UINT128 = BigInt("340282366920938463463374607431768211455"); // 2**128 - 1
+const MAX_UINT128 = BigInt("340282366920938463463374607431768211455");
 
 export async function POST(request: NextRequest) {
   try {
     const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     const session = await verifySessionToken(sessionToken);
     if (!session) {
-      return NextResponse.json({ error: "Cần đăng nhập để gửi tiền." }, { status: 401 });
+      return NextResponse.json({ error: "Sign in to send funds." }, { status: 401 });
     }
 
     const body = await request.json().catch(() => null);
@@ -35,16 +30,16 @@ export async function POST(request: NextRequest) {
     const amountAtomic = typeof body?.amountAtomic === "string" ? body.amountAtomic : null;
 
     if (!rawEmail) {
-      return NextResponse.json({ error: "Thiếu email người nhận." }, { status: 400 });
+      return NextResponse.json({ error: "Recipient email is required." }, { status: 400 });
     }
     if (!amountAtomic || !AMOUNT_ATOMIC_REGEX.test(amountAtomic)) {
-      return NextResponse.json({ error: "Số tiền không hợp lệ." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid amount." }, { status: 400 });
     }
 
     const amount = BigInt(amountAtomic);
     if (amount <= BigInt(0) || amount > MAX_UINT128) {
       return NextResponse.json(
-        { error: "Số tiền phải lớn hơn 0 và trong giới hạn cho phép." },
+        { error: "The amount must be greater than 0 and within the allowed limit." },
         { status: 400 },
       );
     }
@@ -53,17 +48,14 @@ export async function POST(request: NextRequest) {
     try {
       canonicalEmail = canonicalizeEmail(rawEmail);
     } catch {
-      return NextResponse.json({ error: "Địa chỉ email không hợp lệ." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid email address." }, { status: 400 });
     }
     if (!isValidEmailFormat(canonicalEmail)) {
-      return NextResponse.json({ error: "Địa chỉ email không hợp lệ." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid email address." }, { status: 400 });
     }
 
     const emailBlindIndex = await blindIndex(canonicalEmail);
 
-    // M3 (resolve @username) chưa build — nếu email này đã verified thuộc 1
-    // tài khoản, đây phải là direct transfer chứ không phải claim. Chưa có
-    // UI M3 để redirect nên chỉ báo lỗi rõ (đúng kế hoạch M4, rủi ro đã ghi).
     const existingVerifiedAlias = await prisma.alias.findFirst({
       where: {
         type: AliasType.email,
@@ -77,7 +69,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "Email này đã xác thực với 1 tài khoản VeyaPay — cần gửi bằng direct transfer (@username), tính năng này chưa có UI.",
+            "This email is verified for a VeyaPay account — use a direct transfer (@username); this flow does not have a UI yet.",
         },
         { status: 409 },
       );
@@ -113,6 +105,6 @@ export async function POST(request: NextRequest) {
       "POST /api/claims/prepare failed:",
       err instanceof Error ? err.message : "unknown error",
     );
-    return NextResponse.json({ error: "Không tạo được claim, thử lại." }, { status: 500 });
+    return NextResponse.json({ error: "Could not create the claim. Try again." }, { status: 500 });
   }
 }

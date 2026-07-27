@@ -1,6 +1,3 @@
-// MB1: tab layout Home / Send / Activity. Send + Activity là placeholder
-// (làm thật ở MB3/MB5), Home dùng WalletProvider context để hiện trạng thái
-// login + EOA + MSCA.
 import { Tabs, useGlobalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
@@ -24,9 +21,6 @@ export default function TabsLayout() {
   const wallet = useWallet();
   const { qaState, view } = useGlobalSearchParams<{ qaState?: string; view?: string }>();
   const qaTabState = __DEV__ && (qaState?.startsWith('home-') || qaState?.startsWith('send-') || view === 'preview' || view === 'offline');
-  // Trước khi đăng nhập/wallet sẵn sàng, Home tự vẽ luồng auth toàn màn
-  // (Figma không có tab chrome ở các màn này) — ẩn tab bar để khỏi đè lên
-  // CTA chính (đã từng khiến tap trúng tab bar thay vì nút).
   const showTabBar = Boolean(qaTabState) || wallet.isAuthenticated
     && wallet.status === 'ready'
     && wallet.sessionStatus === 'ready'

@@ -66,9 +66,6 @@ function SkeletonRows() {
   );
 }
 
-// ─── Real data — GET /api/activity suy ra thông báo (xem lib/notifications.ts).
-// Không có bảng Notification riêng: quyết định 2026-07-26 để tránh schema
-// change chưa duyệt. Trạng thái đã-đọc lưu local qua expo-secure-store.
 
 function LiveNotifications() {
   const wallet = useWallet();
@@ -168,8 +165,6 @@ function LiveNotifications() {
   );
 }
 
-// ─── Dev-only design QA preview — mọi state trong FIGMA_DESIGN_RULES.md phải
-// xem được qua ?view=..., tách khỏi luồng thật ở trên. KHÔNG chạy khi !__DEV__.
 
 type PreviewState = 'empty' | 'preview' | 'unread-mixed' | 'action-required' | 'error' | 'loading' | 'offline';
 

@@ -1,10 +1,3 @@
-// Chạy:
-//   cd apps/api && node --test --experimental-strip-types \
-//     --loader ./scripts/alias-loader.mjs lib/walletProof.test.ts
-//
-// Không cần DB, không cần env, không gọi mạng: ARC_TESTNET_RPC bị xoá ngay dưới
-// đây nên fallback onchain (nhánh 3) KHÔNG chạy — mọi ca PASS ở file này phải
-// đến từ 2 nhánh cục bộ, đúng như đường demo chạy thật.
 
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -21,7 +14,6 @@ import {
   verifyWalletProofSignature,
 } from "@/lib/walletProof";
 
-// Khoá test cố định (KHÔNG phải khoá thật, không giữ tiền) — cần deterministic.
 const OWNER_KEY =
   "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d" as Hex;
 const ATTACKER_KEY =
@@ -35,13 +27,8 @@ const stranger = privateKeyToAccount(STRANGER_KEY);
 
 const ownerMsca = computeCircleMscaAddress(owner.address) as Address;
 const attackerMsca = computeCircleMscaAddress(attacker.address) as Address;
-// MSCA thật do Circle cấp trên đường chạy live (xem lib/circleOwnerSignature.test.ts),
-// dùng làm "ví nạn nhân" mà attacker KHÔNG giữ owner key.
 const VICTIM_MSCA = "0x81218054092576a5048c171c69fd217290c7159e" as Address;
 
-/** ĐÚNG chữ ký mobile tạo hôm nay: toCircleSmartAccount().signMessage() dựng
- *  replay-safe hash rồi gọi owner.sign, mà shim ở apps/mobile/circle.ts lại
- *  personal_sign lên hash đó (nhánh prefixedReplaySafe). */
 function mobileSign(
   signer: typeof owner,
   msca: Address,
@@ -52,9 +39,8 @@ function mobileSign(
   });
 }
 
-// ── Nhánh 1: EOA thường (ví ngoài, F4) ────────────────────────────────────────
 
-test("EOA thường ký đúng địa chỉ của mình ⇒ PASS", async () => {
+test("a regular EOA signing for its own address passes", async () => {
   const ch = issueWalletChallenge({
     purpose: "link",
     ref: "user-1",
@@ -82,13 +68,13 @@ test("EOA thường ký đúng địa chỉ của mình ⇒ PASS", async () => {
   );
 });
 
-test("EOA A ký nhưng khai địa chỉ B ⇒ REJECT", async () => {
+test("EOA A signing while declaring address B is rejected", async () => {
   const ch = issueWalletChallenge({
     purpose: "link",
     ref: "user-1",
-    address: stranger.address, // B: địa chỉ khai
+    address: stranger.address,
   });
-  const signature = await attacker.signMessage({ message: ch.message }); // A ký
+  const signature = await attacker.signMessage({ message: ch.message });
 
   assert.equal(
     await consumeWalletProof({
@@ -102,10 +88,8 @@ test("EOA A ký nhưng khai địa chỉ B ⇒ REJECT", async () => {
   );
 });
 
-// ── Nhánh 2: Circle MSCA chưa deploy (ĐƯỜNG CLAIM CỦA DEMO) ───────────────────
 
-test("owner ký cho ĐÚNG MSCA derive từ nó ⇒ PASS (cả 3 dạng ký)", async () => {
-  // (a) prefixedReplaySafe — đúng cái apps/mobile/lib/claim.ts tạo ra hôm nay.
+test("an owner signing for its correctly derived MSCA passes for all three signature forms", async () => {
   const chA = issueWalletChallenge({ purpose: "claim", ref: "claim-1", address: ownerMsca });
   const sigA = await mobileSign(owner, ownerMsca, chA.message);
   assert.equal(
@@ -127,8 +111,6 @@ test("owner ký cho ĐÚNG MSCA derive từ nó ⇒ PASS (cả 3 dạng ký)", a
     true,
   );
 
-  // (b) replaySafe raw — owner.sign chuẩn, không bọc EIP-191 (nếu Dynamic RN
-  // map được owner.sign thật thì client sẽ tạo dạng này, không được vỡ).
   const chB = issueWalletChallenge({ purpose: "claim", ref: "claim-2", address: ownerMsca });
   const sigB = await owner.sign({
     hash: circleReplaySafeHashForTest({ address: ownerMsca, message: chB.message }),
@@ -152,7 +134,6 @@ test("owner ký cho ĐÚNG MSCA derive từ nó ⇒ PASS (cả 3 dạng ký)", a
     true,
   );
 
-  // (c) plain — owner personal_sign thẳng message.
   const chC = issueWalletChallenge({ purpose: "claim", ref: "claim-3", address: ownerMsca });
   const sigC = await owner.signMessage({ message: chC.message });
   assert.equal(
@@ -175,10 +156,9 @@ test("owner ký cho ĐÚNG MSCA derive từ nó ⇒ PASS (cả 3 dạng ký)", a
   );
 });
 
-test("attacker ký cho MSCA nó KHÔNG sở hữu ⇒ REJECT", async () => {
+test("an attacker signing for an MSCA it does not own is rejected", async () => {
   for (const victim of [VICTIM_MSCA, ownerMsca]) {
     const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-9", address: victim });
-    // Ký y hệt cách client thật ký — ký được là bình thường, server phải từ chối.
     const signature = await mobileSign(attacker, victim, ch.message);
 
     assert.equal(
@@ -202,8 +182,7 @@ test("attacker ký cho MSCA nó KHÔNG sở hữu ⇒ REJECT", async () => {
   }
 });
 
-test("attacker KHÔNG mượn được MSCA của mình để khai địa chỉ khác", async () => {
-  // Ký hợp lệ cho MSCA của chính attacker, nhưng khai địa chỉ nạn nhân.
+test("an attacker cannot use its own MSCA to declare another address", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-10", address: VICTIM_MSCA });
   const signature = await mobileSign(attacker, attackerMsca, ch.message);
 
@@ -219,7 +198,7 @@ test("attacker KHÔNG mượn được MSCA của mình để khai địa chỉ 
   );
 });
 
-test("chữ ký rác / địa chỉ rác ⇒ REJECT, không ném lỗi", async () => {
+test("invalid signatures and addresses are rejected without throwing", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-11", address: ownerMsca });
   assert.equal(
     await consumeWalletProof({
@@ -233,7 +212,7 @@ test("chữ ký rác / địa chỉ rác ⇒ REJECT, không ném lỗi", async (
   );
   assert.equal(
     await verifyWalletProofSignature({
-      address: "khong-phai-dia-chi",
+      address: "not-an-address",
       message: "x",
       signature: "0xdeadbeef",
     }),
@@ -241,9 +220,8 @@ test("chữ ký rác / địa chỉ rác ⇒ REJECT, không ném lỗi", async (
   );
 });
 
-// ── Ràng buộc challenge: nonce dùng-1-lần, bind purpose/ref/address, TTL ──────
 
-test("nonce dùng 1 lần: gọi lại cùng nonce ⇒ REJECT", async () => {
+test("a single-use nonce is rejected when reused", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-4", address: ownerMsca });
   const signature = await mobileSign(owner, ownerMsca, ch.message);
   const args = {
@@ -255,10 +233,10 @@ test("nonce dùng 1 lần: gọi lại cùng nonce ⇒ REJECT", async () => {
   };
 
   assert.equal(await consumeWalletProof(args), true);
-  assert.equal(await consumeWalletProof(args), false); // replay cùng chữ ký
+  assert.equal(await consumeWalletProof(args), false);
 });
 
-test("nonce fail cũng bị đốt (không brute-force lại được)", async () => {
+test("a nonce is consumed even after failure to prevent brute-force retries", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-5", address: ownerMsca });
   const bad = await mobileSign(attacker, ownerMsca, ch.message);
   const good = await mobileSign(owner, ownerMsca, ch.message);
@@ -273,7 +251,6 @@ test("nonce fail cũng bị đốt (không brute-force lại được)", async (
     }),
     false,
   );
-  // Nonce đã bị xoá ⇒ ngay cả chữ ký ĐÚNG cũng không dùng lại nonce đó được.
   assert.equal(
     await consumeWalletProof({
       purpose: "claim",
@@ -286,25 +263,25 @@ test("nonce fail cũng bị đốt (không brute-force lại được)", async (
   );
 });
 
-test("nonce không tồn tại ⇒ REJECT", async () => {
+test("a nonexistent nonce is rejected", async () => {
   assert.equal(
     await consumeWalletProof({
       purpose: "claim",
       ref: "claim-6",
       address: ownerMsca,
       nonce: `0x${"11".repeat(32)}`,
-      signature: await mobileSign(owner, ownerMsca, "bất kỳ"),
+      signature: await mobileSign(owner, ownerMsca, "arbitrary"),
     }),
     false,
   );
 });
 
-test("sai purpose ⇒ REJECT", async () => {
+test("a wrong purpose is rejected", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-7", address: ownerMsca });
   const signature = await mobileSign(owner, ownerMsca, ch.message);
   assert.equal(
     await consumeWalletProof({
-      purpose: "link", // challenge phát cho "claim"
+      purpose: "link",
       ref: "claim-7",
       address: ownerMsca,
       nonce: ch.nonce,
@@ -314,7 +291,7 @@ test("sai purpose ⇒ REJECT", async () => {
   );
 });
 
-test("sai ref (claim khác) ⇒ REJECT", async () => {
+test("a wrong reference for another claim is rejected", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-7", address: ownerMsca });
   const signature = await mobileSign(owner, ownerMsca, ch.message);
   assert.equal(
@@ -329,7 +306,7 @@ test("sai ref (claim khác) ⇒ REJECT", async () => {
   );
 });
 
-test("sai address (đổi địa chỉ nhận sau khi xin challenge) ⇒ REJECT", async () => {
+test("changing the receive address after requesting a challenge is rejected", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-8", address: ownerMsca });
   const signature = await mobileSign(owner, ownerMsca, ch.message);
   assert.equal(
@@ -344,9 +321,9 @@ test("sai address (đổi địa chỉ nhận sau khi xin challenge) ⇒ REJECT"
   );
 });
 
-test("challenge hết hạn ⇒ REJECT dù chữ ký đúng", async () => {
+test("an expired challenge is rejected even with a valid signature", async () => {
   const realNow = Date.now;
-  Date.now = () => realNow() - 10 * 60 * 1000; // phát challenge 10 phút trước
+  Date.now = () => realNow() - 10 * 60 * 1000;
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-12", address: ownerMsca });
   Date.now = realNow;
 
@@ -363,13 +340,12 @@ test("challenge hết hạn ⇒ REJECT dù chữ ký đúng", async () => {
   );
 });
 
-// ── Nhánh 3: RPC hỏng KHÔNG được biến thành 500 ở route ───────────────────────
 
-test("RPC không kết nối được ⇒ trả false, KHÔNG ném lỗi", async () => {
+test("an unavailable RPC returns false without throwing", async () => {
   const ch = issueWalletChallenge({ purpose: "claim", ref: "claim-13", address: VICTIM_MSCA });
   const signature = await mobileSign(attacker, VICTIM_MSCA, ch.message);
 
-  process.env.ARC_TESTNET_RPC = "http://127.0.0.1:1"; // cổng chắc chắn không có ai nghe
+  process.env.ARC_TESTNET_RPC = "http://127.0.0.1:1";
   try {
     assert.equal(
       await consumeWalletProof({

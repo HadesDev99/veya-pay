@@ -16,11 +16,10 @@ CREATE TABLE "AuthIdentity" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "AuthIdentity_pkey" PRIMARY KEY ("id"),
-    -- finding #7: subject wallet-based (external_wallet/passkey) phải lowercase ⇒
-    -- unique(provider,subject) không bị bypass bởi casing (anti-merge). sub opaque
-    -- (google/email_otp) GIỮ NGUYÊN casing nên không ràng buộc.
-    -- LƯU Ý: constraint này được migration 20260722_* thay bằng passkey-only sau
-    -- review Phase 3 (model sub-keyed). Giữ nguyên đây vì migration là append-only.
+    -- Finding #7: wallet-based subjects must be lowercase so casing cannot
+    -- bypass unique(provider, subject). Preserve casing for opaque Google/email
+    -- sub values. A later append-only migration replaces this constraint with
+    -- the passkey-only version after the Phase 3 sub-keyed model review.
     CONSTRAINT "AuthIdentity_wallet_subject_lowercase_chk"
       CHECK ("provider" NOT IN ('external_wallet', 'passkey') OR "subject" = lower("subject"))
 );
@@ -41,14 +40,14 @@ CREATE TABLE "Wallet" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "Wallet_pkey" PRIMARY KEY ("id"),
-    -- finding #4: EVM address luôn lowercase ⇒ không lưu 2 casing của cùng địa chỉ
+    -- Finding #4: EVM addresses are lowercase; casing variants cannot coexist.
     CONSTRAINT "Wallet_address_lowercase_chk" CHECK ("address" = lower("address")),
-    -- finding #6: canControlFunds bất biến v1 = false, chốt ở DB không chỉ app layer
+    -- Finding #6: enforce the v1 canControlFunds=false invariant in the DB.
     CONSTRAINT "Wallet_no_control_funds_chk" CHECK ("canControlFunds" = false),
-    -- finding #6: role ⟷ kind coherence. canonical signer bắt buộc dynamic_eoa
+    -- Finding #6: role-kind coherence; canonical signer requires dynamic_eoa.
     CONSTRAINT "Wallet_canonical_kind_chk"
       CHECK (NOT "isCanonicalSigner" OR "kind" = 'dynamic_eoa'),
-    -- finding #6: primary receive bắt buộc MSCA kind
+    -- Finding #6: primary receive requires an MSCA kind.
     CONSTRAINT "Wallet_primary_kind_chk"
       CHECK (NOT "isPrimaryReceive" OR "kind" IN ('circle_msca', 'passkey_msca'))
 );
@@ -68,14 +67,15 @@ CREATE UNIQUE INDEX "Wallet_userId_address_key" ON "Wallet"("userId", "address")
 -- CreateIndex
 CREATE UNIQUE INDEX "Wallet_id_userId_key" ON "Wallet"("id", "userId");
 
--- Partial unique indexes = bất biến race-safe (thêm tay, prisma schema không diễn tả được)
--- (a) 1 địa chỉ ví active chỉ thuộc 1 hàng ⇒ không active trên 2 user cùng lúc
+-- Hand-authored partial unique indexes enforce race-safe invariants that
+-- Prisma schema syntax cannot express.
+-- (a) One active row per address prevents use by two users at once.
 CREATE UNIQUE INDEX "Wallet_active_address_key"
   ON "Wallet"("address") WHERE "revokedAt" IS NULL;
--- (b) mỗi user tối đa 1 primary receive đang active
+-- (b) At most one active primary receive wallet per user.
 CREATE UNIQUE INDEX "Wallet_user_primary_receive_key"
   ON "Wallet"("userId") WHERE "isPrimaryReceive" AND "revokedAt" IS NULL;
--- (c) mỗi user tối đa 1 canonical signer đang active
+-- (c) At most one active canonical signer per user.
 CREATE UNIQUE INDEX "Wallet_user_canonical_signer_key"
   ON "Wallet"("userId") WHERE "isCanonicalSigner" AND "revokedAt" IS NULL;
 

@@ -51,10 +51,6 @@ export default function OnboardingScreen() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
 
-  // MB9: màn này chỉ có ý nghĩa SAU khi đã đăng nhập, nên nút Google chỉ hiện ở
-  // đúng một trạng thái: user deep link thẳng vào /onboarding mà chưa đăng nhập
-  // (khối "session required" bên dưới). Hiện nó ở bước chọn username/verify
-  // email sẽ là mời user đăng nhập lại trong khi họ đã đăng nhập rồi.
   async function handleGoogleSignIn() {
     if (googleBusy) return;
     setGoogleError(null);
@@ -62,7 +58,6 @@ export default function OnboardingScreen() {
     try {
       await wallet.signInWithGoogle(pathname);
     } catch (error) {
-      // Màn này không có ô email ⇒ dùng bản copy không mời "continue with email".
       setGoogleError(socialAuthErrorMessage(error, GOOGLE_UNAVAILABLE_NO_EMAIL_MESSAGE));
     } finally {
       setGoogleBusy(false);
@@ -111,9 +106,6 @@ export default function OnboardingScreen() {
     try {
       const username = await registerUsername(normalizedUsername);
       wallet.updateSessionUsername(username);
-      // Email OTP used for Dynamic sign-in is already verified. Do not force
-      // users through the separate private-alias email flow after choosing a
-      // username. That flow remains reachable only from its verification link.
       setStep('complete');
     } catch {
       setUsernameError('That username could not be saved. It may be unavailable; check it and try again.');

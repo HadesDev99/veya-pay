@@ -15,8 +15,6 @@ import {
 } from '../components/design';
 import { colors, radius, spacing } from '../theme';
 
-/** Deep link mở thẳng Send / Recipient với @username đã điền sẵn — khớp
- * `scheme` khai trong app.json, đọc ở app/(tabs)/send.tsx qua param `to`. */
 function profileLink(username: string): string {
   return `veyapay://send?to=${encodeURIComponent(`@${username}`)}`;
 }

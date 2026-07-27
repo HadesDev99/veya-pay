@@ -22,11 +22,6 @@ import {
 } from '../../lib/activity';
 import { colors, elevation, monoText, motion, radius, spacing } from '../../theme';
 
-// D-012 A7 — cờ chọn ĐƯỜNG refund, mặc định TẮT.
-//   '1'      → uỷ quyền backend ký (POST /api/intents/claim-refund)
-//   trống/khác → nhánh cũ: sender tự ký refundExpired rồi gọi reconcile
-// Đọc 1 lần ở module scope: EXPO_PUBLIC_* được inline lúc build, không đổi lúc
-// chạy. Xem apps/mobile/.env.example.
 const BACKEND_SIGNER_REFUND = process.env.EXPO_PUBLIC_BACKEND_SIGNER_REFUND === '1';
 
 export default function RefundConfirmationScreen() {
@@ -55,8 +50,6 @@ export default function RefundConfirmationScreen() {
       let finalHash: Hex;
 
       if (BACKEND_SIGNER_REFUND) {
-        // D-012 A7: backend ký + gửi + tự reconcile DB ⇒ KHÔNG gọi
-        // reconcileRefund ở nhánh này (route intent đã làm cả hai).
         if (!amountAtomic) {
           throw new Error('This payment is missing its amount. Reopen it from Activity.');
         }
@@ -65,7 +58,6 @@ export default function RefundConfirmationScreen() {
           amountAtomic,
         });
       } else {
-        // Nhánh cũ NGUYÊN VẸN: sender tự ký, rồi reconcile DB.
         let hash: Hex | null = null;
         try {
           hash = await refundExpiredClaim({
@@ -88,9 +80,6 @@ export default function RefundConfirmationScreen() {
         params: { txHash: finalHash, amountAtomic: amountAtomic ?? '' },
       });
     } catch (err) {
-      // Nhánh backend đã map lỗi server thành câu tiếng Anh sát lý do (hết
-      // phiên, chưa hết hạn, đang chạy...) — hiện đúng câu đó thay vì nuốt mất.
-      // Nhánh cũ giữ nguyên message chung như trước.
       setError(
         BACKEND_SIGNER_REFUND && err instanceof Error && err.message
           ? err.message
@@ -117,7 +106,7 @@ export default function RefundConfirmationScreen() {
       </View>
       <InlineAlert message="We’ll check the current payment status again before refunding it." tone="warning" />
       <View style={styles.flex} />
-      {/* Sheet enter: 320ms emphasis, 16px rise per motion tokens */}
+      {}
       <FadeSlideIn distance={16} duration={motion.emphasis}>
       <View style={styles.sheet}>
         <View style={styles.sheetHandle} />

@@ -41,7 +41,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 .env*
-# ...trừ template không chứa secret. Không có dòng này thì apps/api/.env.example
-# bị .env* nuốt và không commit được (regression từ lúc chuyển web/ -> apps/api/;
-# root .gitignore + apps/mobile + contracts đều đã có negation tương ứng).
+# Keep the secret-free template tracked. Without this negation,
+# apps/api/.env.example would be swallowed by .env* and could not be committed.
+# This previously regressed during the web/ -> apps/api/ migration.
 !.env.example

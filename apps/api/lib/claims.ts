@@ -1,23 +1,13 @@
-// Server-only helpers cho luồng email-claim (M4). KHÔNG import file này từ
-// client component — chứa key mã hoá alias + token bí mật, lộ vào bundle là
-// vi phạm bất biến PII (SPEC.md §5, docs/SECURITY_PRIVACY.md §4).
-//
-// Style HMAC/base64url giống lib/session.ts (Web Crypto, chạy được cả Edge
-// lẫn Node runtime), nhưng dùng key riêng cho từng mục đích (mã hoá alias,
-// blind index, claim token) — không tái dùng SESSION_SECRET.
 
 import type { Address, Hex } from "viem";
 
-// Hạn claim (giờ): recipient claim được trong khoảng này; quá hạn thì sender
-// refundExpired. Đọc từ env để có thể hạ tạm khi demo refund (vd 0.05 = 3 phút)
-// rồi khôi phục 24h bằng restart, không cần rebuild. Fallback 24 nếu env thiếu/sai.
 const CLAIM_TTL_HOURS_ENV = Number(process.env.CLAIM_TTL_HOURS);
 export const CLAIM_TTL_HOURS =
   Number.isFinite(CLAIM_TTL_HOURS_ENV) && CLAIM_TTL_HOURS_ENV > 0 ? CLAIM_TTL_HOURS_ENV : 24;
 
-const CLAIM_VERIFY_TTL_SECONDS = 30 * 60; // 30 phút — hạn magic-link trong email
-const RECIPIENT_AUTH_TTL_SECONDS = 10 * 60; // 10 phút — hạn token sau khi verify email
-const ALIAS_EMAIL_VERIFY_TTL_SECONDS = 30 * 60; // 30 phút, hạn magic-link verify email (M6)
+const CLAIM_VERIFY_TTL_SECONDS = 30 * 60;
+const RECIPIENT_AUTH_TTL_SECONDS = 10 * 60;
+const ALIAS_EMAIL_VERIFY_TTL_SECONDS = 30 * 60;
 
 function base64UrlEncode(bytes: Uint8Array): string {
   let binary = "";
@@ -45,7 +35,7 @@ function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> {
 function hexToBytes(hex: string): Uint8Array<ArrayBuffer> {
   const clean = hex.startsWith("0x") ? hex.slice(2) : hex;
   if (clean.length === 0 || clean.length % 2 !== 0) {
-    throw new Error("Key hex không hợp lệ.");
+    throw new Error("Invalid hex key.");
   }
   const bytes = new Uint8Array(clean.length / 2);
   for (let i = 0; i < bytes.length; i++) {
@@ -63,37 +53,29 @@ function bytesToHex(bytes: Uint8Array): string {
 function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
-    throw new Error(`Thiếu ${name} trong env — xem apps/api/.env.example.`);
+    throw new Error(`Missing ${name} in the environment — see apps/api/.env.example.`);
   }
   return value;
 }
 
-// ---------------------------------------------------------------------------
-// Alias canonicalization + redaction (docs/TECHNICAL_SPEC.md §4)
-// ---------------------------------------------------------------------------
 
-/** Trim khoảng trắng + lowercase phần domain (giữ nguyên case local-part,
- * không normalize dot/plus-address) đúng theo TECHNICAL_SPEC.md §4. */
 export function canonicalizeEmail(raw: string): string {
   const trimmed = raw.trim();
   const at = trimmed.lastIndexOf("@");
   if (at <= 0 || at === trimmed.length - 1) {
-    throw new Error("Địa chỉ email không hợp lệ.");
+    throw new Error("Invalid email address.");
   }
   const local = trimmed.slice(0, at);
   const domain = trimmed.slice(at + 1).toLowerCase();
   return `${local}@${domain}`;
 }
 
-/** Basic format check — không thay cho việc verify thật qua email. */
 const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function isValidEmailFormat(canonicalEmail: string): boolean {
   return EMAIL_FORMAT_REGEX.test(canonicalEmail);
 }
 
-/** 'alice@veyapay.demo' -> 'a***@veyapay.demo'. Không bao giờ trả về giá trị
- * gốc — dùng cho mọi response public (GET /api/claims/:id). */
 export function redact(canonicalEmail: string): string {
   const at = canonicalEmail.lastIndexOf("@");
   if (at <= 0) return "***";
@@ -102,15 +84,12 @@ export function redact(canonicalEmail: string): string {
   return `${local[0]}***@${domain}`;
 }
 
-// ---------------------------------------------------------------------------
-// Alias encryption at rest (AES-256-GCM) + blind index (HMAC-SHA256)
-// ---------------------------------------------------------------------------
 
 async function getAesKey(): Promise<CryptoKey> {
   const keyHex = requireEnv("ALIAS_ENCRYPTION_KEY");
   const keyBytes = hexToBytes(keyHex);
   if (keyBytes.length !== 32) {
-    throw new Error("ALIAS_ENCRYPTION_KEY phải là 32 byte (64 ký tự hex).");
+    throw new Error("ALIAS_ENCRYPTION_KEY must be 32 bytes (64 hex characters).");
   }
   return globalThis.crypto.subtle.importKey("raw", keyBytes, { name: "AES-GCM" }, false, [
     "encrypt",
@@ -118,7 +97,6 @@ async function getAesKey(): Promise<CryptoKey> {
   ]);
 }
 
-/** Mã hoá plaintext alias -> `<iv base64url>.<ciphertext base64url>`. */
 export async function encryptAlias(plaintext: string): Promise<string> {
   const key = await getAesKey();
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
@@ -130,12 +108,10 @@ export async function encryptAlias(plaintext: string): Promise<string> {
   return `${base64UrlEncode(iv)}.${base64UrlEncode(new Uint8Array(ciphertext))}`;
 }
 
-/** Giải mã giá trị do encryptAlias tạo ra. Throw nếu tag AES-GCM không khớp
- * (dữ liệu bị sửa) hoặc format sai. */
 export async function decryptAlias(encoded: string): Promise<string> {
   const parts = encoded.split(".");
   if (parts.length !== 2) {
-    throw new Error("Định dạng alias mã hoá không hợp lệ.");
+    throw new Error("Invalid encrypted alias format.");
   }
   const [ivEncoded, ciphertextEncoded] = parts;
   const key = await getAesKey();
@@ -158,9 +134,6 @@ async function getIndexHmacKey(): Promise<CryptoKey> {
   );
 }
 
-/** HMAC-SHA256(canonicalValue) keyed bằng ALIAS_INDEX_SECRET, hex-encoded —
- * dùng để lookup theo alias mà không lưu plaintext/hash không có salt
- * (docs/SECURITY_PRIVACY.md §2 "SHA256(phone) is not sufficient"). */
 export async function blindIndex(canonicalValue: string): Promise<string> {
   const key = await getIndexHmacKey();
   const signature = await globalThis.crypto.subtle.sign(
@@ -171,46 +144,32 @@ export async function blindIndex(canonicalValue: string): Promise<string> {
   return bytesToHex(new Uint8Array(signature));
 }
 
-// ---------------------------------------------------------------------------
-// Amount: USDC người-đọc -> atomic string (6 decimals)
-// ---------------------------------------------------------------------------
 
-const MAX_UINT128 = BigInt("340282366920938463463374607431768211455"); // 2**128 - 1
+const MAX_UINT128 = BigInt("340282366920938463463374607431768211455");
 
-/** '12.34' -> '12340000' (atomic, 6 decimals). BigInt only, không dùng float
- * (giống parse trong mobile send flow). Throw nếu format sai / <= 0 /
- * vượt uint128. Dùng cho Agent API nhận amountUsdc dạng người-đọc. */
 export function usdcToAtomic(human: string): string {
   const trimmed = human.trim();
   if (!/^\d+(\.\d{1,6})?$/.test(trimmed)) {
-    throw new Error("Số tiền không hợp lệ — nhập dạng 12.34, tối đa 6 số thập phân.");
+    throw new Error("Invalid amount — use a format like 12.34 with up to 6 decimal places.");
   }
   const [wholePart, fracPart = ""] = trimmed.split(".");
   const paddedFrac = (fracPart + "000000").slice(0, 6);
   const atomic = BigInt(wholePart || "0") * BigInt(1_000_000) + BigInt(paddedFrac);
   if (atomic <= BigInt(0)) {
-    throw new Error("Số tiền phải lớn hơn 0.");
+    throw new Error("Amount must be greater than 0.");
   }
   if (atomic > MAX_UINT128) {
-    throw new Error("Số tiền vượt giới hạn cho phép.");
+    throw new Error("The amount exceeds the allowed limit.");
   }
   return atomic.toString();
 }
 
-// ---------------------------------------------------------------------------
-// Claim ID
-// ---------------------------------------------------------------------------
 
-/** bytes32 ngẫu nhiên (32 byte, `0x`-prefixed 64 hex char) dùng làm on-chain
- * claimId. Không derive từ alias/email — tránh rò rỉ thông tin qua claimId. */
 export function randomClaimId(): Hex {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(32));
   return `0x${bytesToHex(bytes)}` as Hex;
 }
 
-// ---------------------------------------------------------------------------
-// Claim tokens: claim-verify (magic-link trong email) + recipient-auth
-// ---------------------------------------------------------------------------
 
 interface ClaimTokenPayload {
   purpose: "claim-verify" | "claim-recipient-auth" | "alias-email-verify";
@@ -282,8 +241,6 @@ async function verifyClaimToken(
   }
 }
 
-/** Token nhúng vào claim link gửi qua email (?t=), chứng minh người bấm link
- * có quyền truy cập hộp thư đó. TTL 30 phút. */
 export function signClaimVerifyToken(id: string): Promise<string> {
   return signClaimToken("claim-verify", id, CLAIM_VERIFY_TTL_SECONDS);
 }
@@ -295,8 +252,6 @@ export function verifyClaimVerifyToken(
   return verifyClaimToken("claim-verify", token, id);
 }
 
-/** Token ngắn hạn phát ra sau khi verify-recipient thành công, uỷ quyền cho
- * bước authorize (tạo passkey + claim). TTL 10 phút. */
 export function signRecipientAuthToken(id: string): Promise<string> {
   return signClaimToken("claim-recipient-auth", id, RECIPIENT_AUTH_TTL_SECONDS);
 }
@@ -308,15 +263,7 @@ export function verifyRecipientAuthToken(
   return verifyClaimToken("claim-recipient-auth", token, id);
 }
 
-// ---------------------------------------------------------------------------
-// Alias email verification token (M6 onboarding)
-// ---------------------------------------------------------------------------
 
-/** Token magic-link verify email lúc onboarding, bind theo `aliasId` chứ
- * KHÔNG chứa email: link nằm trong URL nên sẽ lọt vào browser history,
- * Referer, access log. Chỉ id (cuid vô nghĩa) là an toàn để lộ, còn email trần
- * thì không (SPEC.md §5). TTL 30 phút. Purpose tách khỏi claim-verify để token
- * của luồng này không dùng chéo được sang luồng claim. */
 export function signAliasEmailVerifyToken(aliasId: string): Promise<string> {
   return signClaimToken("alias-email-verify", aliasId, ALIAS_EMAIL_VERIFY_TTL_SECONDS);
 }
@@ -328,10 +275,6 @@ export function verifyAliasEmailVerifyToken(
   return verifyClaimToken("alias-email-verify", token, aliasId);
 }
 
-// ---------------------------------------------------------------------------
-// Onchain addresses + ABI dùng nội bộ API (prepare/notify/authorize routes,
-// lib/verifier.ts). Mobile định nghĩa ABI riêng và không import module server.
-// ---------------------------------------------------------------------------
 
 const ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
 
@@ -339,7 +282,7 @@ export function getEscrowAddress(): Address {
   const address =
     process.env.ESCROW_ADDRESS?.trim() || requireEnv("NEXT_PUBLIC_ESCROW_ADDRESS");
   if (!ADDRESS_REGEX.test(address)) {
-    throw new Error("ESCROW_ADDRESS không hợp lệ.");
+    throw new Error("Invalid ESCROW_ADDRESS.");
   }
   return address as Address;
 }
@@ -347,14 +290,11 @@ export function getEscrowAddress(): Address {
 export function getUsdcAddress(): Address {
   const address = process.env.USDC_ADDRESS?.trim() || requireEnv("NEXT_PUBLIC_USDC_ADDRESS");
   if (!ADDRESS_REGEX.test(address)) {
-    throw new Error("USDC_ADDRESS không hợp lệ.");
+    throw new Error("Invalid USDC_ADDRESS.");
   }
   return address as Address;
 }
 
-/** Khớp y hệt contracts/src/ClaimEscrow.sol (functions dùng ở server + event
- * ClaimCreated để decode receipt log ở notify route + các custom error để
- * lib/verifier.ts map revert sang lỗi thân thiện). */
 export const claimEscrowAbi = [
   {
     type: "function",
@@ -396,7 +336,6 @@ export const claimEscrowAbi = [
       { name: "sender", type: "address" },
       { name: "amount", type: "uint128" },
       { name: "expiresAt", type: "uint64" },
-      // ClaimStatus enum: 0 None, 1 Pending, 2 Claimed, 3 Refunded.
       { name: "status", type: "uint8" },
     ],
   },

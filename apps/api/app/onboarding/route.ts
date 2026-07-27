@@ -1,6 +1,3 @@
-// MB8 universal links: trang fallback HTML cho
-// https://<domain>/onboarding?a=<aliasId>&t=<token> (email verify M6).
-// Cùng cơ chế với app/claim/[id]/route.ts — xem chú thích ở đó.
 
 import {
   isSafeLinkParam,
@@ -15,12 +12,12 @@ export async function GET(request: Request) {
   const aliasId = url.searchParams.get("a");
   const token = url.searchParams.get("t");
   if (!isSafeLinkParam(aliasId) || !isSafeLinkParam(token)) {
-    return new Response("Link không hợp lệ.", { status: 400 });
+    return new Response("Invalid link.", { status: 400 });
   }
   const pathWithQuery = `/onboarding?a=${encodeURIComponent(aliasId)}&t=${encodeURIComponent(token)}`;
   const html = renderAppLinkFallbackPage({
-    title: "Xác thực email cho VeyaPay",
-    detail: "Mở link này trong app VeyaPay để hoàn tất xác thực email của bạn.",
+    title: "Verify your email for VeyaPay",
+    detail: "Open this link in the VeyaPay app to finish verifying your email.",
     httpsHref: pathWithQuery,
     schemeHref: toSchemeLink(pathWithQuery),
   });
@@ -28,7 +25,6 @@ export async function GET(request: Request) {
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      // Token nằm trên URL của chính trang này: chặn rò qua Referer.
       "referrer-policy": "no-referrer",
     },
   });

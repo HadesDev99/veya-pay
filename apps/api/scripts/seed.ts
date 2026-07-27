@@ -21,7 +21,6 @@ const demoUsers = {
 
 const aliceEmail = {
   id: "demo_alias_alice_email",
-  // Opaque demo values: the plaintext email is intentionally absent from the seed.
   encryptedValue: "demo:v1:ZGVtby1jaXBoZXJ0ZXh0LWFsaWNlLWVtYWls",
   blindIndex: "demo:v1:9d90fd5c8c53b86f41ce6b3f72f158f8",
   redactedValue: "a***@veyapay.demo",
@@ -66,7 +65,6 @@ async function main() {
         revokedAt: null,
       },
     }),
-    // Keep Bob pristine when the seed is re-run against an existing demo database.
     prisma.alias.deleteMany({ where: { userId: demoUsers.bob.id } }),
     prisma.linkedWallet.deleteMany({ where: { userId: demoUsers.bob.id } }),
   ]);

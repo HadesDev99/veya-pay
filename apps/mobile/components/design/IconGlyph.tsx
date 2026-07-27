@@ -35,9 +35,6 @@ export function IconGlyph({
   size?: number;
   color?: string;
 }) {
-  // Exact 20px vector geometry exported from the production Figma nodes.
-  // Keeping the original viewBox and stroke width makes the tabs sharp and
-  // prevents platform image scaling from changing their visual weight.
   if (name === 'home' || name === 'send' || name === 'activity') {
     return (
       <Svg

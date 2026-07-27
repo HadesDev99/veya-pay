@@ -1,7 +1,3 @@
-// Thành phần UI trình bày (presentational) dùng chung, tách ra từ App.tsx
-// spike gốc khi thêm expo-router (nhiều màn cần cùng kiểu Section/Row/Button
-// thay vì lặp lại style ở từng file). Không chứa logic Dynamic/Circle nào,
-// an toàn để dùng ở mọi màn (Home, /dev-spike, và các màn sau này).
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -35,9 +31,6 @@ export function Button({
   label: string;
   onPress: () => void;
   loading?: boolean;
-  /** MB3: disable KHÔNG kèm nhãn "Đang xử lý…" (vd thiếu cấu hình env) — tách
-   *  khỏi `loading` để không hiện nhầm trạng thái đang chạy. Mặc định false,
-   *  không đổi hành vi các Button đã dùng `loading` một mình từ trước. */
   disabled?: boolean;
   variant?: 'primary' | 'ghost';
 }) {
@@ -53,7 +46,7 @@ export function Button({
       ]}
     >
       <Text style={[styles.buttonLabel, variant === 'ghost' && styles.buttonLabelGhost]}>
-        {loading ? 'Đang xử lý…' : label}
+        {loading ? 'Processing…' : label}
       </Text>
     </Pressable>
   );

@@ -3,8 +3,6 @@ pragma solidity ^0.8.20;
 
 import {IERC20} from "./interfaces/IERC20.sol";
 
-// No phone number, email, username or unsalted alias hash is stored onchain.
-// See docs/TECHNICAL_SPEC.md §7 and docs/SECURITY_PRIVACY.md.
 
 enum ClaimStatus {
     None,
@@ -38,19 +36,13 @@ interface IClaimEscrow {
     function refundExpired(bytes32 claimId) external;
 }
 
-/// @notice Escrows USDC for phone/email claim payments. The contract holds no
-/// admin/owner role: no function can move a claim's balance anywhere other
-/// than to the authorized recipient (via `claim`) or back to the recorded
-/// sender after expiry (via `refundExpired`).
 contract ClaimEscrow is IClaimEscrow {
     bytes32 private constant EIP712_DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
 
-    // keccak256("ClaimAuthorization(bytes32 claimId,address recipient,uint64 deadline,uint256 nonce)")
     bytes32 private constant CLAIM_AUTHORIZATION_TYPEHASH =
         keccak256("ClaimAuthorization(bytes32 claimId,address recipient,uint64 deadline,uint256 nonce)");
 
-    // secp256k1 curve order / 2, used to reject upper-range `s` (signature malleability).
     uint256 private constant SECP256K1_HALF_ORDER =
         0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0;
 
@@ -154,7 +146,6 @@ contract ClaimEscrow is IClaimEscrow {
             v := byte(0, calldataload(add(signature.offset, 64)))
         }
 
-        // Reject malleable signatures (EIP-2).
         if (uint256(s) > SECP256K1_HALF_ORDER) revert InvalidSignature();
         if (v != 27 && v != 28) revert InvalidSignature();
 

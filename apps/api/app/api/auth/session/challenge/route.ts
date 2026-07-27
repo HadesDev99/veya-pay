@@ -1,11 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAuthChallenge } from "@/lib/session";
 
-// POST: phát 1 challenge ngắn hạn (HMAC-signed, không lưu DB) ràng buộc theo
-// smartAccountAddress client khai. Client phải ký challenge.message bằng
-// chính passkey của address đó rồi gửi lại /api/auth/session để đổi lấy
-// session, xem route.ts cùng thư mục cha. Không có phone/email ở đây nên
-// không vi phạm bất biến PII (SPEC.md §5).
 
 const ADDRESS_REGEX = /^0x[a-fA-F0-9]{40}$/;
 
@@ -16,7 +11,7 @@ export async function POST(request: NextRequest) {
 
     if (!address || !ADDRESS_REGEX.test(address)) {
       return NextResponse.json(
-        { error: "Địa chỉ smart account không hợp lệ." },
+        { error: "Invalid smart account address." },
         { status: 400 },
       );
     }
@@ -26,7 +21,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ challenge, message });
   } catch (err) {
     const errorMessage =
-      err instanceof Error ? err.message : "Không tạo được challenge đăng nhập.";
+      err instanceof Error ? err.message : "Could not create the sign-in challenge.";
     return NextResponse.json({ error: errorMessage }, { status: 500 });
   }
 }

@@ -1,11 +1,11 @@
--- Review Phase 3: model đổi sang SUB-KEYED. Khóa user = Dynamic `sub` (opaque)
--- cho MỌI login Dynamic (google/email_otp/external_wallet), không còn dùng địa chỉ
--- ví làm subject. Địa chỉ ví ngoài lưu ở Wallet(kind=external_eoa) (đã lowercase
--- qua Wallet CHECK #4). Vì vậy ràng buộc lowercase trên AuthIdentity.subject CHỈ
--- còn áp cho `passkey` (legacy, subject = smart account address). external_wallet
--- subject giờ là Dynamic sub opaque nên KHÔNG được ép lowercase nữa.
+-- Phase 3 review: move to a SUB-KEYED model. Every Dynamic login uses opaque
+-- Dynamic `sub` as the user key rather than a wallet address. External wallet
+-- addresses belong in Wallet(kind=external_eoa), where Wallet CHECK #4 already
+-- enforces lowercase. AuthIdentity.subject lowercase therefore applies only
+-- to legacy passkey subjects, which are smart-account addresses. An
+-- external_wallet subject is now an opaque Dynamic sub and must preserve case.
 --
--- Add-only về mặt dữ liệu (chỉ đổi CHECK, không đụng hàng nào). Bảng đang rỗng.
+-- Data remains add-only: change only the CHECK and touch no rows. Table is empty.
 
 ALTER TABLE "AuthIdentity"
   DROP CONSTRAINT "AuthIdentity_wallet_subject_lowercase_chk";

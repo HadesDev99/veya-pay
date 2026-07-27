@@ -13,13 +13,13 @@ COPY . .
 RUN npx prisma generate
 RUN npm run build
 
-# refund-worker (F1, scripts/refund-worker.ts): tiến trình riêng, dùng lại
-# node_modules + source đầy đủ từ stage builder ở trên, vì stage runner bên
-# dưới chỉ có standalone output (server.js + traced deps, KHÔNG có scripts/)
-# nên không chạy được script này. CMD gọi đúng script "refund-worker" khai báo
-# trong package.json. Env runtime (RELAYER_PRIVATE_KEY, ARC_TESTNET_RPC,
-# ESCROW_ADDRESS, DATABASE_URL, REFUND_WORKER_*...) truyền qua
-# "env_file" của docker-compose lúc chạy container, KHÔNG bake vào image ở đây.
+# refund-worker (F1, scripts/refund-worker.ts) is a separate process that
+# reuses node_modules and the full source tree from the builder stage. The
+# runner stage below contains only standalone output (server.js + traced
+# dependencies) and has no scripts/ directory. CMD invokes the refund-worker
+# package script. Runtime variables (RELAYER_PRIVATE_KEY, ARC_TESTNET_RPC,
+# ESCROW_ADDRESS, DATABASE_URL, REFUND_WORKER_*...) arrive through the
+# docker-compose env_file and are never baked into this image.
 FROM builder AS refund-worker
 ENV NODE_ENV=production
 CMD ["npm", "run", "refund-worker"]

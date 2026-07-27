@@ -7,14 +7,6 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session";
 import { getUsdcAddress } from "@/lib/claims";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 
-// POST /api/transfers/record (cần session): sau khi user ký USDC.transfer đến
-// @username (M3, direct transfer KHÔNG qua escrow — TECHNICAL_SPEC.md §9),
-// route này VERIFY receipt onchain thật sự có log ERC-20 Transfer đúng
-// from=sender / to=recipient trước khi lưu record cho /activity (M7).
-//
-// Chain là nguồn sự thật (§11): amount lấy từ log onchain, không trust client.
-// Idempotent theo (txHash, logIndex) của chính log Transfer đó (§11) — gọi lại
-// cùng tx không tạo bản ghi trùng.
 
 const TX_HASH_REGEX = /^0x[a-fA-F0-9]{64}$/;
 
@@ -23,7 +15,7 @@ export async function POST(request: NextRequest) {
     const sessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
     const session = await verifySessionToken(sessionToken);
     if (!session) {
-      return NextResponse.json({ error: "Cần đăng nhập để ghi nhận giao dịch." }, { status: 401 });
+      return NextResponse.json({ error: "Sign in to record the transaction." }, { status: 401 });
     }
 
     const body = await request.json().catch(() => null);
@@ -31,24 +23,24 @@ export async function POST(request: NextRequest) {
     const rawHandle = typeof body?.username === "string" ? body.username : null;
 
     if (!txHash || !TX_HASH_REGEX.test(txHash)) {
-      return NextResponse.json({ error: "Thiếu hoặc sai định dạng txHash." }, { status: 400 });
+      return NextResponse.json({ error: "Missing or invalid txHash." }, { status: 400 });
     }
     if (rawHandle === null) {
-      return NextResponse.json({ error: "Thiếu @username người nhận." }, { status: 400 });
+      return NextResponse.json({ error: "Recipient @username is required." }, { status: 400 });
     }
 
     const username = normalizeUsername(rawHandle.replace(/^@+/, ""));
     if (validateUsername(username)) {
-      return NextResponse.json({ error: "@username không hợp lệ." }, { status: 400 });
+      return NextResponse.json({ error: "Invalid @username." }, { status: 400 });
     }
 
     const senderUser = await prisma.user.findUnique({ where: { id: session.userId } });
     if (!senderUser) {
-      return NextResponse.json({ error: "Không tìm thấy tài khoản người gửi." }, { status: 404 });
+      return NextResponse.json({ error: "Sender account not found." }, { status: 404 });
     }
     const recipientUser = await prisma.user.findUnique({ where: { username } });
     if (!recipientUser) {
-      return NextResponse.json({ error: `Không tìm thấy @${username}.` }, { status: 404 });
+      return NextResponse.json({ error: `Could not find @${username}.` }, { status: 404 });
     }
 
     const senderAddress = getAddress(session.smartAccountAddress);
@@ -57,7 +49,7 @@ export async function POST(request: NextRequest) {
 
     const rpcUrl = process.env.ARC_TESTNET_RPC;
     if (!rpcUrl) {
-      throw new Error("Thiếu ARC_TESTNET_RPC trong env — xem apps/api/.env.example.");
+      throw new Error("Missing ARC_TESTNET_RPC in the environment — see apps/api/.env.example.");
     }
     const publicClient = createPublicClient({ chain: arcTestnet, transport: http(rpcUrl) });
 
@@ -66,16 +58,14 @@ export async function POST(request: NextRequest) {
       .catch(() => null);
     if (!receipt) {
       return NextResponse.json(
-        { error: "Không tìm thấy giao dịch trên chain, thử lại sau ít phút." },
+        { error: "The transaction was not found onchain. Try again in a few minutes." },
         { status: 400 },
       );
     }
     if (receipt.status !== "success") {
-      return NextResponse.json({ error: "Giao dịch chuyển tiền thất bại onchain." }, { status: 400 });
+      return NextResponse.json({ error: "The transfer transaction failed onchain." }, { status: 400 });
     }
 
-    // Chỉ nhận log Transfer PHÁT RA TỪ contract USDC — tránh token giả mạo địa
-    // chỉ sự kiện. Rồi lọc đúng from=sender, to=recipient.
     const usdcLogs = receipt.logs.filter(
       (log) => log.address.toLowerCase() === usdcAddress.toLowerCase(),
     );
@@ -87,15 +77,13 @@ export async function POST(request: NextRequest) {
     );
     if (!match) {
       return NextResponse.json(
-        { error: "Giao dịch không chứa chuyển USDC hợp lệ tới người nhận này." },
+        { error: "The transaction does not contain a valid USDC transfer to this recipient." },
         { status: 400 },
       );
     }
 
     const amountAtomic = match.args.value.toString();
 
-    // Idempotent theo (txHash, logIndex): tạo mới, đụng unique -> đọc lại bản
-    // đã có (webhook/gọi lại lặp không sinh bản trùng — §11).
     try {
       const created = await prisma.directTransfer.create({
         data: {
@@ -125,6 +113,6 @@ export async function POST(request: NextRequest) {
       "POST /api/transfers/record failed:",
       err instanceof Error ? err.message : "unknown error",
     );
-    return NextResponse.json({ error: "Không ghi nhận được giao dịch, thử lại." }, { status: 500 });
+    return NextResponse.json({ error: "Could not record the transaction. Try again." }, { status: 500 });
   }
 }

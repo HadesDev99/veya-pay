@@ -12,9 +12,6 @@ import {
 } from "viem";
 import { isCircleMscaOwnedBy } from "@/lib/circleAccountAddress";
 
-// Circle Weighted WebAuthn Multisig plugin constants used by the MSCA's
-// replay-safe message hash (the signature returned by signMessage is an EOA
-// signature over this hash, not an ERC-1271 signature over the plain message).
 const CIRCLE_PLUGIN = "0x0000000C984AFf541D6cE86Bb697e68ec57873C8" as Address;
 const DOMAIN_TYPE =
   "EIP712Domain(string name,string version,uint256 chainId,address verifyingContract,bytes32 salt)";
@@ -56,8 +53,6 @@ function circleReplaySafeHash(params: {
   return keccak256(concatHex(["0x1901", domainSeparator, structHash]));
 }
 
-/** CHỈ dùng cho test: dựng đúng replay-safe hash mà Circle MSCA ký, để test tự
- *  tạo được chữ ký giống hệt client thật mà không cần chạy SDK Circle. */
 export function circleReplaySafeHashForTest(params: {
   address: Address;
   message: string;
@@ -73,27 +68,10 @@ export type CircleOwnerProofResult =
   | { ok: true }
   | {
       ok: false;
-      /** address_binding = MSCA client khai KHÔNG phải smart account của canonical
-       *  EOA; signature = chữ ký không phải do canonical EOA tạo. */
       reason: "address_binding" | "signature";
-      /** CHỈ để log phía server, KHÔNG trả ra client (rò thông tin recover). */
       recovered: RecoveredOwnerAddresses;
     };
 
-/**
- * Owner-proof đầy đủ cho luồng đăng nhập Dynamic. HAI ràng buộc, thiếu cái nào
- * cũng fail:
- *
- *  1. RÀNG BUỘC ĐỊA CHỈ (bắt buộc): `mscaAddress` do client khai phải ĐÚNG BẰNG
- *     địa chỉ Circle MSCA suy ra từ `canonicalEoa` (canonical EOA lấy từ verified
- *     credentials của Dynamic, KHÔNG phải từ body). Không có bước này thì việc
- *     recover chữ ký là VÔ NGHĨA về mặt sở hữu: replay-safe hash là hàm thuần của
- *     (mscaAddress, chainId, message) nên attacker tính offline được và ký bằng
- *     EOA của chính mình cho một MSCA bất kỳ.
- *  2. SỞ HỮU KHOÁ: chữ ký phải recover ra đúng canonical EOA.
- *
- * Không gọi RPC ⇒ chạy đúng cả khi MSCA chưa deploy.
- */
 export async function verifyCircleOwnerProof(params: {
   mscaAddress: Address;
   canonicalEoa: Address;
@@ -118,22 +96,12 @@ export interface RecoveredOwnerAddresses {
   plain: string | null;
 }
 
-/** CHỈ recover, KHÔNG chứng minh sở hữu MSCA. Muốn owner-proof thật thì dùng
- *  `verifyCircleOwnerProof` (có ràng buộc địa chỉ) hoặc, khi chưa biết trước
- *  owner, tự đối chiếu `computeCircleMscaAddress(recovered) == mscaAddress`
- *  (lib/walletProof.ts làm vậy vì đường claim không có canonical EOA từ JWT).
- *
- *  `canonicalEoa` KHÔNG tham gia phép recover (giữ lại để call site của luồng
- *  Dynamic truyền nguyên params) ⇒ optional. */
 export async function recoverCircleOwnerSignature(params: {
   mscaAddress: Address;
   canonicalEoa?: Address;
   message: string;
   signature: Hex;
 }): Promise<RecoveredOwnerAddresses> {
-  // viem wraps signatures from undeployed smart accounts in ERC-6492
-  // (factory + initData + the actual owner signature + magic suffix). ECDSA
-  // recovery must run against the inner 65-byte signature.
   const ownerSignature = parseErc6492Signature(params.signature).signature;
   const replaySafeHash = circleReplaySafeHash({
     address: params.mscaAddress,
@@ -149,11 +117,9 @@ export async function recoverCircleOwnerSignature(params: {
   };
   return {
     replaySafe: await tryRecover(replaySafeHash),
-    // Dynamic RN signs the displayed 0x digest through personal_sign.
     prefixedReplaySafe: await tryRecover(hashMessage({ raw: replaySafeHash })),
     plain: await tryRecover(hashMessage(params.message)),
   };
 }
 
-// Arc Testnet chain id (Circle's replay-safe hash includes it).
 const ARC_CHAIN_ID = BigInt(5042002);

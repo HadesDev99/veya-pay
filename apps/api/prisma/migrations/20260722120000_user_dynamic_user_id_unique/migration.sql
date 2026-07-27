@@ -1,12 +1,12 @@
--- finding #2 (review Phase 3): thêm khóa user cấp User = Dynamic `sub`.
--- @@unique(AuthIdentity[provider, subject]) KHÔNG chặn race khi 2 request đồng thời
--- cùng `sub` nhưng khai provider KHÁC nhau (vd google vs external_wallet) + bộ
--- EOA/MSCA khác nhau: cả 2 transaction fulfilled ⇒ tạo 2 userId cho cùng 1 Dynamic
--- user (fragment). `User.dynamicUserId @unique` (độc lập provider) đóng khe hở này:
--- chỉ 1 bên tạo được User, bên kia P2002 ⇒ restore + đối chiếu owner.
+-- Finding #2 from Phase 3 review: add a User-level Dynamic `sub` key.
+-- @@unique(AuthIdentity[provider, subject]) cannot prevent a race when two
+-- concurrent requests use the same sub but declare different providers and
+-- different EOA/MSCA pairs. Both could otherwise create separate userIds.
+-- Provider-independent User.dynamicUserId @unique closes the gap: one request
+-- creates the User, while the other receives P2002 and restores/verifies owner.
 --
--- Nullable: passkey legacy (không qua Dynamic) để NULL. Postgres coi NULL là distinct
--- nên nhiều passkey user NULL vẫn hợp lệ dưới unique index. Add-only về dữ liệu.
+-- Nullable for legacy passkey users that bypass Dynamic. PostgreSQL treats NULL
+-- values as distinct, so multiple legacy users remain valid. Data stays add-only.
 ALTER TABLE "User" ADD COLUMN "dynamicUserId" TEXT;
 
 CREATE UNIQUE INDEX "User_dynamicUserId_key" ON "User"("dynamicUserId");
