@@ -92,7 +92,7 @@ jobs:
 
       - name: Install mobile dependencies
         working-directory: apps/mobile
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
       - name: Type-check mobile
         working-directory: apps/mobile
