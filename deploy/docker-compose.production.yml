@@ -1,0 +1,36 @@
+# Production API overlay for the existing NRO VPS.
+#
+# PostgreSQL remains owned by the existing `veyapay` Compose project. This
+# file deliberately contains only the API and refund worker and joins their
+# existing external Docker network. Run it from the repository root with the
+# `veyapay-api` project name as documented in DEPLOY.md.
+
+services:
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+      target: runner
+    container_name: veyapay-api
+    env_file: ../.env.server
+    ports:
+      - "127.0.0.1:7821:3000"
+    networks:
+      - veyapay-net
+    restart: unless-stopped
+
+  refund-worker:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+      target: refund-worker
+    container_name: veyapay-api-refund-worker
+    env_file: ../.env.server
+    networks:
+      - veyapay-net
+    restart: unless-stopped
+
+networks:
+  veyapay-net:
+    external: true
+    name: veyapay_veyapay-net

@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    name: API
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: veyapay
+          POSTGRES_PASSWORD: veyapay-ci
+          POSTGRES_DB: veyapay_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U veyapay -d veyapay_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://veyapay:veyapay-ci@127.0.0.1:5432/veyapay_ci
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+
+      - name: Install API dependencies
+        working-directory: apps/api
+        run: npm ci
+
+      - name: Generate Prisma client
+        working-directory: apps/api
+        run: npx prisma generate
+
+      # CI uses an isolated, disposable database. Production continues to use
+      # versioned migrations through `prisma migrate deploy`.
+      - name: Create disposable CI schema
+        working-directory: apps/api
+        run: npx prisma db push --skip-generate
+
+      - name: Run API unit tests
+        working-directory: apps/api
+        run: >-
+          node --test --experimental-strip-types
+          --loader ./scripts/alias-loader.mjs
+          lib/*.test.ts
+
+      - name: Type-check API
+        working-directory: apps/api
+        run: npm run typecheck
+
+      - name: Build API
+        working-directory: apps/api
+        run: npm run build
+
+  mobile:
+    name: Mobile
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+
+      - name: Install mobile dependencies
+        working-directory: apps/mobile
+        run: npm ci
+
+      - name: Type-check mobile
+        working-directory: apps/mobile
+        run: npm run typecheck
+
+  contracts:
+    name: Contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Run Foundry tests
+        working-directory: contracts
+        run: forge test
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build API image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: apps/api/Dockerfile
+          target: runner
+          push: false
+          cache-from: type=gha,scope=veyapay-api
+          cache-to: type=gha,mode=max,scope=veyapay-api
+
+      - name: Build refund-worker image
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/api
+          file: apps/api/Dockerfile
+          target: refund-worker
+          push: false
+          cache-from: type=gha,scope=veyapay-api
+          cache-to: type=gha,mode=max,scope=veyapay-api

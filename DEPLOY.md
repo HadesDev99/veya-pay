@@ -17,15 +17,31 @@ refund-worker
 
 ## API stack
 
-On the VPS:
+The NRO production VPS keeps PostgreSQL in the existing `veyapay` Compose
+project and runs the API and refund worker in the `veyapay-api` project. The
+API-only production Compose file joins the existing
+`veyapay_veyapay-net` Docker network and does not create or replace PostgreSQL.
+
+For the initial VPS setup:
 
 ```bash
 cp .env.server.example .env.server
 # fill values
-docker compose --env-file .env.server build api refund-worker
-docker compose --env-file .env.server run --rm api npx prisma migrate deploy
-docker compose --env-file .env.server up -d
-docker compose --env-file .env.server ps
+docker compose \
+  --project-name veyapay-api \
+  --env-file .env.server \
+  --file deploy/docker-compose.production.yml \
+  build api refund-worker
+docker compose \
+  --project-name veyapay-api \
+  --env-file .env.server \
+  --file deploy/docker-compose.production.yml \
+  run --rm --no-deps refund-worker npx prisma migrate deploy
+docker compose \
+  --project-name veyapay-api \
+  --env-file .env.server \
+  --file deploy/docker-compose.production.yml \
+  up -d
 curl https://<api-domain>/api/health
 ```
 
@@ -97,3 +113,43 @@ are minted. Add the same origin to Dynamic's allowed origins.
 
 Changing server env requires container recreation. Changing `EXPO_PUBLIC_*`
 requires a new mobile build.
+
+## GitHub Actions
+
+`.github/workflows/ci.yml` runs on pull requests and pushes to `main`:
+
+- API unit tests against an isolated PostgreSQL service, type-check, and build;
+- mobile type-check;
+- Foundry contract tests;
+- API and refund-worker Docker builds.
+
+`.github/workflows/deploy.yml` runs only after the `CI` workflow succeeds on
+`main`, or when manually dispatched. The deploy job targets the GitHub
+`production` environment so repository maintainers can require approval before
+VPS access.
+
+Configure these `production` environment variables:
+
+```text
+API_HEALTHCHECK_URL=https://<api-domain>/api/health
+VPS_APP_DIR=/absolute/path/to/veyapay
+```
+
+Configure these `production` environment secrets:
+
+```text
+VPS_HOST=<VPS hostname or IP>
+VPS_USER=<restricted deployment user>
+VPS_PORT=<optional, defaults to 22>
+VPS_SSH_PRIVATE_KEY=<private key for the deployment user>
+VPS_KNOWN_HOSTS=<pinned SSH known_hosts entry for the VPS>
+```
+
+The VPS checkout must have `origin` pointing to this public repository, an
+uncommitted `.env.server`, and access to the existing
+`veyapay_veyapay-net` Docker network. The deploy script refuses an unknown
+revision, commits outside `origin/main`, tracked VPS changes, unsafe deployment
+directories, a missing `.env.server`, or a missing external network. It builds
+the exact tested commit, applies versioned Prisma migrations, replaces only the
+API and refund-worker containers, and then the workflow checks the public HTTPS
+health endpoint.
