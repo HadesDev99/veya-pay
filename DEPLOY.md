@@ -55,6 +55,25 @@ ignores those variables, so an existing deployment keeps working either way.
 The reverse proxy terminates TLS and forwards the API domain to service
 `api:3000`. Do not expose PostgreSQL publicly.
 
+### Public claim endpoint rate limits
+
+The claim invitation lookup is intentionally public because a clean recipient
+session has no VeyaPay token yet. Refund reconciliation is also intentionally
+public and permissionless: the contract can only return funds to the recorded
+sender. Protect both endpoints from free Postgres/RPC abuse at nginx:
+
+1. Include `deploy/nginx/claim-rate-limits-http.conf` once inside nginx's
+   `http {}` block.
+2. Include `deploy/nginx/claim-rate-limits-server.conf` once inside the
+   VeyaPay API `server {}` block (or its existing proxy `location / {}` block).
+3. Run `nginx -t`, then reload nginx.
+4. Verify a sustained burst receives HTTP `429` while ordinary claim lookup,
+   claim, and refund flows still work.
+
+The buckets use the direct client IP. If a CDN or load balancer is later placed
+in front of nginx, configure nginx's trusted `real_ip` source first; never trust
+arbitrary client-supplied forwarding headers as the rate-limit key.
+
 ## Universal links
 
 `PUBLIC_LINK_ORIGIN` is mandatory in production and must be an `https://`

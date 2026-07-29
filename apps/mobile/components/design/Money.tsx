@@ -83,7 +83,15 @@ export function TransactionRow({
   );
 }
 
-function TimelineDot({ tone, active = false }: { tone: StatusTone; active?: boolean }) {
+function TimelineDot({
+  tone,
+  active = false,
+  iconName,
+}: {
+  tone: StatusTone;
+  active?: boolean;
+  iconName?: IconName;
+}) {
   const palette = statusColors[tone];
   const reduced = useReducedMotion();
   const scale = useRef(new Animated.Value(1)).current;
@@ -105,7 +113,11 @@ function TimelineDot({ tone, active = false }: { tone: StatusTone; active?: bool
       <Animated.View
         style={[styles.timelineDot, { backgroundColor: palette.tint, transform: [{ scale }] }]}
       >
-        <IconGlyph name={tone === 'success' ? 'check' : 'clock'} size={18} color={palette.text} />
+        <IconGlyph
+          name={iconName ?? (tone === 'success' ? 'check' : 'clock')}
+          size={18}
+          color={palette.text}
+        />
       </Animated.View>
     </ProcessingPulse>
   );
@@ -114,7 +126,14 @@ function TimelineDot({ tone, active = false }: { tone: StatusTone; active?: bool
 export function Timeline({
   items,
 }: {
-  items: Array<{ title: string; detail?: string; tone?: StatusTone; trailing?: string; active?: boolean }>;
+  items: Array<{
+    title: string;
+    detail?: string;
+    tone?: StatusTone;
+    trailing?: string;
+    active?: boolean;
+    iconName?: IconName;
+  }>;
 }) {
   return (
     <View style={styles.timeline}>
@@ -124,7 +143,7 @@ export function Timeline({
         return (
           <View key={`${item.title}-${index}`} style={styles.timelineItem}>
             <View style={styles.timelineRail}>
-              <TimelineDot active={item.active} tone={tone} />
+              <TimelineDot active={item.active} iconName={item.iconName} tone={tone} />
               {!isLast ? <View style={styles.timelineLine} /> : null}
             </View>
             <View style={styles.timelineCopy}>

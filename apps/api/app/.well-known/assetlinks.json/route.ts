@@ -15,7 +15,7 @@ export async function GET() {
     );
   }
   const packageName =
-    process.env.ANDROID_PACKAGE_NAME ?? "xyz.veyapay.mobilespike";
+    process.env.ANDROID_PACKAGE_NAME ?? "xyz.veyapay.mobile";
   return NextResponse.json(
     [
       {

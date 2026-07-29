@@ -20,16 +20,18 @@ export function InlineAlert({
   message,
   tone = 'info',
   action,
+  iconName,
 }: {
   title?: string;
   message: string;
   tone?: StatusTone;
   action?: ReactNode;
+  iconName?: IconName;
 }) {
   const palette = statusColors[tone];
   return (
     <View accessibilityRole="alert" style={[styles.alert, !title && !action && styles.alertCompact, { backgroundColor: palette.tint }]}>
-      <IconGlyph name={toneIcon[tone]} color={palette.text} />
+      <IconGlyph name={iconName ?? toneIcon[tone]} color={palette.text} />
       <View style={styles.alertCopy}>
         {title ? (
           <AppText style={{ color: palette.text }} variant="caption">

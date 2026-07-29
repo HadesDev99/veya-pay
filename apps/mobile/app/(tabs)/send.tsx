@@ -90,7 +90,12 @@ function StepHeader({
 export default function SendScreen() {
   const wallet = useWallet();
   const navigation = useNavigation();
-  const params = useLocalSearchParams<{ to?: string | string[]; qaState?: string }>();
+  const params = useLocalSearchParams<{
+    to?: string | string[];
+    amount?: string | string[];
+    note?: string | string[];
+    qaState?: string;
+  }>();
   const qaState = __DEV__ ? params.qaState : undefined;
   const submitLock = useRef(false);
   const [step, setStep] = useState<FlowStep>('recipient');
@@ -108,6 +113,8 @@ export default function SendScreen() {
   const [partialError, setPartialError] = useState<string | null>(null);
   const [showTechnical, setShowTechnical] = useState(false);
   const [signingCancelled, setSigningCancelled] = useState(false);
+  const rawRequestedNote = Array.isArray(params.note) ? params.note[0] : params.note;
+  const requestedNote = rawRequestedNote?.slice(0, 80);
 
   useEffect(() => {
     if (!qaState?.startsWith('send-')) return;
@@ -155,8 +162,17 @@ export default function SendScreen() {
     if (to && step === 'recipient' && !aliasInput) {
       setAliasInput(to);
     }
+    const requestedAmount = Array.isArray(params.amount) ? params.amount[0] : params.amount;
+    if (
+      requestedAmount &&
+      !amountInput &&
+      /^\d{1,9}(?:\.\d{1,6})?$/.test(requestedAmount) &&
+      Number(requestedAmount) > 0
+    ) {
+      setAmountInput(requestedAmount);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.to]);
+  }, [params.amount, params.to]);
 
   const walletReady = wallet.status === 'ready' && Boolean(wallet.smartAccount);
   const sessionReady = wallet.sessionStatus === 'ready';
@@ -460,6 +476,11 @@ export default function SendScreen() {
           icon={kind === 'username' ? 'user' : 'mail'}
           label={recipientLabel}
         />
+        {requestedNote ? (
+          <InfoCard title="Request note">
+            <AppText tone="secondary" variant="caption">{requestedNote}</AppText>
+          </InfoCard>
+        ) : null}
         <View style={styles.amountGroup}>
           <AppText variant="caption">Amount</AppText>
           <View style={styles.amountField}>
@@ -575,6 +596,11 @@ export default function SendScreen() {
           icon={direct ? 'user' : 'mail'}
           label={recipient}
         />
+        {requestedNote ? (
+          <InfoCard title="Request note">
+            <AppText tone="secondary" variant="caption">{requestedNote}</AppText>
+          </InfoCard>
+        ) : null}
         <GlassCard style={styles.reviewDetails}>
           <ReviewRow icon={direct ? 'send' : 'clock'} label={direct ? 'Type' : 'Expires'} value={direct ? 'Direct transfer' : 'In 3 days'} />
           <ReviewRow icon="wallet" label="Network" value="Arc Testnet" />

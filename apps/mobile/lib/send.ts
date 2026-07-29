@@ -132,6 +132,7 @@ export async function transferDirect(params: {
   const amount = BigInt(params.amountAtomic);
   const txHash = await sendCalls({
     account: params.account,
+    gasMode: 'auto',
     calls: [
       {
         to: USDC_ADDRESS,
@@ -190,6 +191,7 @@ export async function depositClaim(params: {
   const expiresAt = BigInt(params.prepared.expiresAtUnix);
   const txHash = await sendCalls({
     account: params.account,
+    gasMode: 'auto',
     calls: [
       {
         to: params.prepared.usdcAddress,

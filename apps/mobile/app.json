@@ -8,12 +8,12 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "bundleIdentifier": "xyz.veyapay.mobilespike",
+      "bundleIdentifier": "xyz.veyapay.mobile",
       "supportsTablet": true,
       "associatedDomains": ["applinks:veyapay.hadesxbt.dev"]
     },
     "android": {
-      "package": "xyz.veyapay.mobilespike",
+      "package": "xyz.veyapay.mobile",
       "adaptiveIcon": {
         "backgroundColor": "#E6E2E5",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -35,6 +35,11 @@
               "scheme": "https",
               "host": "veyapay.hadesxbt.dev",
               "pathPrefix": "/onboarding"
+            },
+            {
+              "scheme": "https",
+              "host": "veyapay.hadesxbt.dev",
+              "pathPrefix": "/send"
             }
           ],
           "category": ["BROWSABLE", "DEFAULT"]
