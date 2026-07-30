@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import { AppHeader, AppScreen, AppText, Button, GlassCard, IconButton, IconGlyph, InlineAlert, SwitchControl, type IconName } from '../../components/design';
 import { savePrivacyPreferences, usePrivacyPreferences, type PrivacyPreferences } from '../../lib/privacy';
+import { isLocalUnlockAvailable } from '../../lib/localUnlock';
 import { colors, radius, spacing } from '../../theme';
 
 function ProtectionRow({ icon, title, detail, value, onValueChange }: { icon: IconName; title: string; detail: string; value?: boolean; onValueChange?: (value: boolean) => void }) {
@@ -25,6 +26,17 @@ export default function PrivacySettingsScreen() {
   const { preferences, setPreferences, loading, loadError } = usePrivacyPreferences();
   const [saving, setSaving] = useState<keyof PrivacyPreferences | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [deviceUnlockAvailable, setDeviceUnlockAvailable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void isLocalUnlockAvailable().then((available) => {
+      if (active) setDeviceUnlockAvailable(available);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const setControl = (key: keyof PrivacyPreferences) => async (value: boolean) => {
     if (saving || loading) return;
@@ -52,7 +64,19 @@ export default function PrivacySettingsScreen() {
       {loadError || saveError ? <InlineAlert message={saveError ?? loadError ?? ''} title="Privacy settings" tone="warning" /> : null}
       <ProtectionRow detail="Mask amounts across Home, Activity, and notifications" icon="eye" onValueChange={(value) => void setControl('hideBalance')(value)} title="Hide balance" value={preferences.hideBalance} />
       <ProtectionRow detail="Hide recipient details in activity and notification previews" icon="shield" onValueChange={(value) => void setControl('hideSensitivePreviews')(value)} title="Hide sensitive previews" value={preferences.hideSensitivePreviews} />
-      <ProtectionRow detail="Not available in this build. Wallet authorization still protects payment actions." icon="user" title="Device unlock unavailable" />
+      <ProtectionRow
+        detail={deviceUnlockAvailable === null
+          ? 'Checking Face ID, fingerprint, and device passcode availability.'
+          : deviceUnlockAvailable
+            ? 'Face ID, fingerprint, or device passcode protects your balance and activity.'
+            : 'Set up Face ID, fingerprint, or a device passcode to protect VeyaPay.'}
+        icon="user"
+        title={deviceUnlockAvailable === null
+          ? 'Checking device unlock'
+          : deviceUnlockAvailable
+            ? 'Device unlock enabled'
+            : 'Device unlock unavailable'}
+      />
       <ProtectionRow detail="To add or remove a sign-in method, sign in again." icon="shield" title="Confirm it’s you" />
       <View style={styles.flexSpacer} />
       <Button label="Done" onPress={() => router.back()} />

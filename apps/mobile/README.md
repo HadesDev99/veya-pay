@@ -38,7 +38,10 @@ EXPO_PUBLIC_VERIFIER_ADDRESS
 ```
 
 `EXPO_PUBLIC_API_URL` defaults to `http://localhost:3000`. It is also passed to
-Dynamic as `appOrigin`, so the API's `DYNAMIC_JWT_AUDIENCE` must match it.
+Dynamic as `appOrigin`, so the API's `DYNAMIC_JWT_AUDIENCE` must match it. The
+same hostname is sent as the Circle Web SDK app origin; configure the Circle
+client key's Web Allowed Domain to match it. Physical devices must use the
+public HTTPS origin rather than Metro's LAN host or `localhost`.
 
 ## Navigation
 

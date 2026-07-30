@@ -69,6 +69,12 @@ function wasSigningCancelled(error: unknown) {
   return /reject|cancel|denied|declined|4001/i.test(message);
 }
 
+function networkFeeLabel(qaState: string | undefined) {
+  if (qaState === 'send-fee-sponsored') return '0.0 USDC';
+  if (qaState === 'send-fee-charged') return '0.01 USDC';
+  return 'Calculated at submission';
+}
+
 function StepHeader({
   step,
   onBack,
@@ -90,7 +96,12 @@ function StepHeader({
 export default function SendScreen() {
   const wallet = useWallet();
   const navigation = useNavigation();
-  const params = useLocalSearchParams<{ to?: string | string[]; qaState?: string }>();
+  const params = useLocalSearchParams<{
+    to?: string | string[];
+    amount?: string | string[];
+    note?: string | string[];
+    qaState?: string;
+  }>();
   const qaState = __DEV__ ? params.qaState : undefined;
   const submitLock = useRef(false);
   const [step, setStep] = useState<FlowStep>('recipient');
@@ -108,6 +119,8 @@ export default function SendScreen() {
   const [partialError, setPartialError] = useState<string | null>(null);
   const [showTechnical, setShowTechnical] = useState(false);
   const [signingCancelled, setSigningCancelled] = useState(false);
+  const rawRequestedNote = Array.isArray(params.note) ? params.note[0] : params.note;
+  const requestedNote = rawRequestedNote?.slice(0, 80);
 
   useEffect(() => {
     if (!qaState?.startsWith('send-')) return;
@@ -137,7 +150,7 @@ export default function SendScreen() {
     setSigningCancelled(qaState === 'send-signing-rejected');
     if (qaState === 'send-recipient') setStep('recipient');
     if (qaState === 'send-amount') setStep('amount');
-    if (qaState === 'send-direct-review' || qaState === 'send-email-review' || qaState === 'send-signing-rejected') setStep('review');
+    if (qaState === 'send-direct-review' || qaState === 'send-email-review' || qaState === 'send-signing-rejected' || qaState === 'send-fee-sponsored' || qaState === 'send-fee-charged') setStep('review');
     if (qaState === 'send-processing') setStep('processing');
     if (qaState === 'send-direct-receipt' || qaState === 'send-email-receipt') setStep('receipt');
   }, [qaState]);
@@ -155,8 +168,17 @@ export default function SendScreen() {
     if (to && step === 'recipient' && !aliasInput) {
       setAliasInput(to);
     }
+    const requestedAmount = Array.isArray(params.amount) ? params.amount[0] : params.amount;
+    if (
+      requestedAmount &&
+      !amountInput &&
+      /^\d{1,9}(?:\.\d{1,6})?$/.test(requestedAmount) &&
+      Number(requestedAmount) > 0
+    ) {
+      setAmountInput(requestedAmount);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.to]);
+  }, [params.amount, params.to]);
 
   const walletReady = wallet.status === 'ready' && Boolean(wallet.smartAccount);
   const sessionReady = wallet.sessionStatus === 'ready';
@@ -460,6 +482,11 @@ export default function SendScreen() {
           icon={kind === 'username' ? 'user' : 'mail'}
           label={recipientLabel}
         />
+        {requestedNote ? (
+          <InfoCard title="Request note">
+            <AppText tone="secondary" variant="caption">{requestedNote}</AppText>
+          </InfoCard>
+        ) : null}
         <View style={styles.amountGroup}>
           <AppText variant="caption">Amount</AppText>
           <View style={styles.amountField}>
@@ -550,6 +577,7 @@ export default function SendScreen() {
     const direct = kind === 'username';
     const cancelled = signingCancelled || qaState === 'send-signing-rejected';
     const recipient = direct && resolution ? `${resolution.displayName} · ${resolution.displayAlias}` : redactEmail(aliasInput.trim());
+    const networkFee = networkFeeLabel(qaState);
     return (
       <AppScreen contentStyle={styles.tabContent}>
         <StepHeader step={step} onBack={() => setStep('amount')} title={direct ? 'Send' : 'Review payment'} />
@@ -575,9 +603,15 @@ export default function SendScreen() {
           icon={direct ? 'user' : 'mail'}
           label={recipient}
         />
+        {requestedNote ? (
+          <InfoCard title="Request note">
+            <AppText tone="secondary" variant="caption">{requestedNote}</AppText>
+          </InfoCard>
+        ) : null}
         <GlassCard style={styles.reviewDetails}>
           <ReviewRow icon={direct ? 'send' : 'clock'} label={direct ? 'Type' : 'Expires'} value={direct ? 'Direct transfer' : 'In 3 days'} />
           <ReviewRow icon="wallet" label="Network" value="Arc Testnet" />
+          <ReviewRow icon="wallet" label="Network fee" value={networkFee} />
         </GlassCard>
         {!cancelled ? <Pressable
           accessibilityRole="button"
@@ -667,7 +701,7 @@ const styles = StyleSheet.create({
   reviewValue: { flex: 1, textAlign: 'right' },
   reviewRowCompact: { minHeight: 28, alignItems: 'center' },
   reviewIcon: { width: 44, height: 44, borderRadius: 12, backgroundColor: colors.actionSoft, alignItems: 'center', justifyContent: 'center' },
-  reviewDetails: { height: 128, gap: spacing[8] },
+  reviewDetails: { minHeight: 180, gap: spacing[8] },
   receiptHero: { alignItems: 'center', gap: spacing[12], paddingVertical: spacing[16] },
   successMark: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   amountGroup: { width: '100%', gap: spacing[8] },

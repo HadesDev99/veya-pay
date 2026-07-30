@@ -35,12 +35,30 @@ export function isSafeLinkParam(value: string | null): value is string {
   return typeof value === "string" && /^[A-Za-z0-9_.-]{1,512}$/.test(value);
 }
 
+function escapeHtml(value: string): string {
+  return value.replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[character] ?? character,
+  );
+}
+
 export function renderAppLinkFallbackPage(params: {
   title: string;
   detail: string;
   httpsHref: string;
   schemeHref: string;
 }): string {
+  const title = escapeHtml(params.title);
+  const detail = escapeHtml(params.detail);
+  const httpsHref = escapeHtml(params.httpsHref);
+  const schemeHref = escapeHtml(params.schemeHref);
   return `<!doctype html>
 <html lang="vi">
 <head>
@@ -48,7 +66,7 @@ export function renderAppLinkFallbackPage(params: {
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
 <meta name="referrer" content="no-referrer" />
-<title>${params.title} — VeyaPay</title>
+<title>${title} — VeyaPay</title>
 <style>
   body { font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background: #E9E8E6;
     color: #17161D; margin: 0; display: flex; min-height: 100vh; align-items: center;
@@ -63,10 +81,10 @@ export function renderAppLinkFallbackPage(params: {
 </head>
 <body>
 <main>
-  <h1>${params.title}</h1>
-  <p>${params.detail}</p>
-  <a class="cta" href="${params.httpsHref}">Open in the VeyaPay app</a>
-  <p>If the app does not open automatically, try the <a class="alt" href="${params.schemeHref}">fallback link</a>.</p>
+  <h1>${title}</h1>
+  <p>${detail}</p>
+  <a class="cta" href="${httpsHref}">Open in the VeyaPay app</a>
+  <p>If the app does not open automatically, try the <a class="alt" href="${schemeHref}">fallback link</a>.</p>
   <p>Do not have VeyaPay yet? Install the app, then reopen this link from the email.</p>
 </main>
 </body>

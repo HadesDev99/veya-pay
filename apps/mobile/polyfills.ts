@@ -9,6 +9,19 @@ if (typeof global.Buffer === 'undefined') {
 }
 
 const CIRCLE_SDK_HOST = 'modular-sdk.circle.com';
+const CIRCLE_APP_HOST = (() => {
+  try {
+    return new URL(process.env.EXPO_PUBLIC_API_URL ?? '').hostname;
+  } catch {
+    return '';
+  }
+})();
+
+function normalizeCircleAppInfo(value: string): string {
+  if (!CIRCLE_APP_HOST) return value;
+  return value.replace(/uri=[^;]*/i, `uri=${CIRCLE_APP_HOST}`);
+}
+
 const nativeFetch = global.fetch;
 global.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   try {
@@ -18,11 +31,12 @@ global.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     if (url.includes(CIRCLE_SDK_HOST) && headers) {
       if (headers instanceof Headers) {
         const v = headers.get('X-AppInfo');
-        if (v) headers.set('X-AppInfo', v.replace('uri=unknown', 'uri=localhost'));
+        if (v) headers.set('X-AppInfo', normalizeCircleAppInfo(v));
       } else if (!Array.isArray(headers)) {
         const rec = headers as Record<string, string>;
-        if (rec['X-AppInfo']) {
-          rec['X-AppInfo'] = rec['X-AppInfo'].replace('uri=unknown', 'uri=localhost');
+        const appInfoKey = Object.keys(rec).find((key) => key.toLowerCase() === 'x-appinfo');
+        if (appInfoKey && rec[appInfoKey]) {
+          rec[appInfoKey] = normalizeCircleAppInfo(rec[appInfoKey]);
         }
       }
     }

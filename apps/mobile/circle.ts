@@ -85,9 +85,19 @@ export interface Call {
   value?: bigint;
 }
 
-export async function sendCalls(params: {
+export type GasMode = 'user' | 'sponsored' | 'auto';
+
+function isInsufficientUserPrefundError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /insufficient funds|insufficient balance|prefund|didn't pay prefund|aa21|aa10|account not deployed/i.test(
+    message,
+  );
+}
+
+async function sendCallsOnce(params: {
   account: ToCircleSmartAccountReturnType;
   calls: Call[];
+  sponsored: boolean;
 }): Promise<Hex> {
   const bundlerClient = createBundlerClient({
     account: params.account,
@@ -95,14 +105,40 @@ export async function sendCalls(params: {
     transport: getModularTransport(),
   });
   const fees = await getUserOpGasFees();
-  const userOpHash = await bundlerClient.sendUserOperation({
+  const request = {
     account: params.account,
     calls: params.calls,
-    paymaster: true,
     ...fees,
-  });
+    ...(params.sponsored ? { paymaster: true as const } : {}),
+  };
+  const userOpHash = await bundlerClient.sendUserOperation(request);
   const receipt = await bundlerClient.waitForUserOperationReceipt({ hash: userOpHash });
   return receipt.receipt.transactionHash;
+}
+
+export async function sendCalls(params: {
+  account: ToCircleSmartAccountReturnType;
+  calls: Call[];
+  gasMode?: GasMode;
+}): Promise<Hex> {
+  const gasMode = params.gasMode ?? 'auto';
+  if (gasMode === 'user') {
+    return sendCallsOnce({ ...params, sponsored: false });
+  }
+  if (gasMode === 'sponsored') {
+    return sendCallsOnce({ ...params, sponsored: true });
+  }
+
+  // User-pay is the first attempt. If Circle sponsorship is disabled, funded
+  // accounts continue to work without any special provider-side fallback.
+  try {
+    return await sendCallsOnce({ ...params, sponsored: false });
+  } catch (error) {
+    // Never retry after contract/application errors or ambiguous timeouts.
+    // Only an explicit prefund failure is safe to retry with sponsorship.
+    if (!isInsufficientUserPrefundError(error)) throw error;
+    return sendCallsOnce({ ...params, sponsored: true });
+  }
 }
 
 export const ARCSCAN_TX_URL = (txHash: string) =>

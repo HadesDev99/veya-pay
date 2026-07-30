@@ -25,6 +25,7 @@ export async function GET() {
             components: [
               { "/": "/claim/*", comment: "claim escrow from email link" },
               { "/": "/onboarding*", comment: "email verification at onboarding" },
+              { "/": "/send*", comment: "payment request link" },
             ],
           },
         ],

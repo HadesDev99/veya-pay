@@ -79,6 +79,7 @@ export async function refundExpiredClaim(params: {
   }
   return sendCalls({
     account: params.account,
+    gasMode: 'auto',
     calls: [
       {
         to: ESCROW_ADDRESS,
