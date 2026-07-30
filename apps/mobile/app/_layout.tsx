@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { WalletProvider } from '../context/WalletProvider';
+import { LocalUnlockGate } from '../components/LocalUnlockGate';
 if (__DEV__) {
   LogBox.ignoreAllLogs(true);
 }
@@ -23,19 +24,21 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <WalletProvider>
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            contentStyle: { backgroundColor: 'transparent' },
-            animation: 'slide_from_right',
-          }}
-        >
-          <Stack.Screen name="(tabs)" />
-          <Stack.Screen name="claim/[id]" />
-          <Stack.Screen name="onboarding" />
-          <Stack.Screen name="dev-spike" options={{ headerShown: true, title: 'Development spike' }} />
-        </Stack>
-        <StatusBar style="dark" />
+        <LocalUnlockGate>
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              contentStyle: { backgroundColor: 'transparent' },
+              animation: 'slide_from_right',
+            }}
+          >
+            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="claim/[id]" />
+            <Stack.Screen name="onboarding" />
+            <Stack.Screen name="dev-spike" options={{ headerShown: true, title: 'Development spike' }} />
+          </Stack>
+          <StatusBar style="dark" />
+        </LocalUnlockGate>
       </WalletProvider>
     </SafeAreaProvider>
   );

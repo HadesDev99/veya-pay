@@ -49,6 +49,12 @@
     "plugins": [
       "expo-web-browser",
       "expo-secure-store",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow VeyaPay to use Face ID to unlock the app and protect your balance and activity."
+        }
+      ],
       "expo-router"
     ]
   }

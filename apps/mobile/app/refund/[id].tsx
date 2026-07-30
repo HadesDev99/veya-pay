@@ -24,6 +24,12 @@ import { colors, elevation, monoText, motion, radius, spacing } from '../../them
 
 const BACKEND_SIGNER_REFUND = process.env.EXPO_PUBLIC_BACKEND_SIGNER_REFUND === '1';
 
+function networkFeeLabel(qaState: string | undefined) {
+  if (qaState === 'refund-fee-sponsored') return '0.0 USDC';
+  if (qaState === 'refund-fee-charged') return '0.01 USDC';
+  return 'Calculated at submission';
+}
+
 export default function RefundConfirmationScreen() {
   const { id, chainClaimId, amountAtomic, qaState: routeQaState } = useLocalSearchParams<{
     id?: string;
@@ -40,6 +46,7 @@ export default function RefundConfirmationScreen() {
 
   const amount = amountAtomic ? `${formatActivityAmount(amountAtomic)} USDC` : qaState ? '25.00 USDC' : 'USDC payment';
   const canSubmit = Boolean(qaState || (id && chainClaimId && wallet.smartAccount));
+  const networkFee = networkFeeLabel(qaState);
 
   async function handleRefund() {
     if (!id || !chainClaimId || !wallet.smartAccount || actionLock.current) return;
@@ -104,7 +111,6 @@ export default function RefundConfirmationScreen() {
           This expired payment can now return to the wallet it was sent from.
         </AppText>
       </View>
-      <InlineAlert message="We’ll check the current payment status again before refunding it." tone="warning" />
       <View style={styles.flex} />
       {}
       <FadeSlideIn distance={16} duration={motion.emphasis}>
@@ -112,8 +118,8 @@ export default function RefundConfirmationScreen() {
         <View style={styles.sheetHandle} />
         <AppText style={styles.sheetTitle}>Refund {amount}?</AppText>
         <GlassCard style={styles.summary}>
-          <DetailRow label="Returns to" value="Your sending wallet" />
-          <DetailRow label="Payment" value="Expired payment" />
+          <DetailRow label="Network" value="Arc Testnet" />
+          <DetailRow label="Network fee" value={networkFee} />
         </GlassCard>
         <AppText style={styles.dangerNote} tone="danger">
           Only this expired payment will be refunded.

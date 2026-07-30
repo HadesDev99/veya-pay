@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 
 import { useWallet } from '../../context/WalletProvider';
@@ -31,73 +31,8 @@ import {
 import { colors, elevation, layout, radius, spacing, type StatusTone } from '../../theme';
 
 type SignInStep = 'welcome' | 'email' | 'otp';
-type SetupStepState = 'completed' | 'current' | 'pending' | 'error';
 
 const OTP_RESEND_COOLDOWN_SECONDS = 42;
-
-function SetupStep({
-  label,
-  state,
-  detail,
-  icon,
-  loadingPresentation = false,
-}: {
-  label: string;
-  state: SetupStepState;
-  detail?: string;
-  icon?: 'user' | 'wallet' | 'refresh';
-  loadingPresentation?: boolean;
-}) {
-  const loadingState = loadingPresentation || state === 'current' || state === 'pending';
-  const stateDetail = detail ?? (state === 'completed'
-    ? 'Complete'
-    : state === 'current'
-      ? 'In progress'
-      : state === 'error'
-        ? 'Needs attention'
-        : 'Up next');
-
-  return (
-    <View
-      accessibilityLabel={`${label}. ${stateDetail}`}
-      accessibilityLiveRegion={state === 'current' || state === 'error' ? 'polite' : 'none'}
-      style={styles.setupStep}
-    >
-      <View style={[
-        styles.setupStepMarker,
-        state === 'completed' && styles.setupStepMarkerCompleted,
-        state === 'current' && styles.setupStepMarkerCurrent,
-        state === 'error' && styles.setupStepMarkerError,
-      ]}>
-        {loadingState ? <ActivityIndicator color={colors.actionPrimary} /> : null}
-        {icon && state !== 'error' && !loadingState ? <IconGlyph name={icon} size={22} /> : null}
-        {!icon && state === 'completed' ? <IconGlyph name="check" size={22} /> : null}
-        {state === 'error' ? <IconGlyph color={colors.dangerText} name="alert" size={16} /> : null}
-      </View>
-      <View style={styles.flexCopy}>
-        <View style={styles.setupStepHeader}>
-          <AppText style={state !== 'completed' && state !== 'error' ? styles.setupStepLabelLoading : undefined}>{label}</AppText>
-          {loadingState ? (
-            <View style={styles.setupStepLoadingPill}>
-              <ActivityIndicator color={colors.actionPrimary} size="small" />
-              <AppText style={styles.setupStepLoadingPillText} variant="micro">Loading</AppText>
-            </View>
-          ) : null}
-        </View>
-        {!loadingState && (state === 'completed' || state === 'error') ? (
-          <AppText tone={state === 'error' ? 'danger' : 'secondary'} variant="caption">
-            {stateDetail}
-          </AppText>
-        ) : (
-          <View style={styles.setupStepLoadingCopy}>
-            <View style={styles.setupStepLoadingLineLong} />
-            <View style={styles.setupStepLoadingLineShort} />
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
 
 function redactEmail(email: string | null) {
   if (!email) return null;
@@ -439,46 +374,43 @@ export default function HomeScreen() {
 
   if (qaState === 'wallet-prep' || !setupReady) {
     const failed = wallet.status === 'error' || wallet.sessionStatus === 'error';
-    const loadingPresentation = !failed;
     const setupError = wallet.statusError ?? wallet.sessionError;
-    const hasCanonicalWallet = Boolean(wallet.eoaAddress);
-    const currentSetupLabel = wallet.sessionStatus === 'ready'
-      ? 'Checking activity'
-      : wallet.status === 'ready'
-        ? 'Setting up your wallet'
-        : 'Signed in';
-    const setupSteps: Array<{ label: string; state: SetupStepState; detail: string; icon: 'user' | 'wallet' | 'refresh' }> = [
-      { label: 'Signed in', state: 'completed', detail: 'Your VeyaPay account is ready.', icon: 'user' },
-      {
-        label: 'Setting up your wallet',
-        state: wallet.status === 'error'
-          ? 'error'
-          : wallet.status === 'ready'
-            ? 'completed'
-            : 'current',
-        detail: wallet.status === 'ready' ? 'Your wallet is ready.' : 'We’ll use the same wallet each time you sign in.',
-        icon: 'wallet',
-      },
-      {
-        label: 'Checking activity',
-        state: wallet.sessionStatus === 'error'
-          ? 'error'
-          : wallet.sessionStatus === 'ready'
-            ? 'completed'
-            : wallet.status === 'ready'
-              ? 'current'
-              : 'pending',
-        detail: wallet.sessionStatus === 'ready' ? 'Your latest activity is ready.' : 'We’ll pick up here if you come back later.',
-        icon: 'refresh',
-      },
-    ];
+    if (!failed) {
+      return (
+        <AppScreen contentStyle={styles.setupScreen} testID="wallet-preparation">
+          <AppHeader leading={<IconButton icon="back" label="Sign out" onPress={() => void wallet.logout()} />} title="Setting up wallet" />
+          <View style={styles.setupHero}>
+            <AppText variant="overline">Wallet setup</AppText>
+            <AppText variant="display">Setting up your wallet</AppText>
+            <AppText tone="secondary">We’re setting up your wallet so you can send and receive USDC.</AppText>
+          </View>
+          <GlassCard style={styles.setupStatusCard}>
+            <View style={styles.iconBadge}><IconGlyph name="user" size={22} /></View>
+            <View style={styles.flexCopy}>
+              <AppText>Signed in</AppText>
+              <AppText tone="secondary" variant="caption">Your VeyaPay account is ready.</AppText>
+            </View>
+          </GlassCard>
+          <GlassCard style={styles.setupStatusCard}>
+            <View style={styles.iconBadge}><IconGlyph name="refresh" size={22} /></View>
+            <View style={styles.flexCopy}>
+              <AppText>Checking activity</AppText>
+              <AppText tone="secondary" variant="caption">We’ll pick up here if you come back later.</AppText>
+            </View>
+          </GlassCard>
+          <View style={styles.flexSpacer} />
+          <Button disabled label="Setting up…" loading onPress={() => undefined} />
+          <AppText style={styles.setupLeaveCopy} tone="secondary" variant="caption">You can leave this screen without losing progress.</AppText>
+        </AppScreen>
+      );
+    }
     return (
       <AppScreen contentStyle={styles.setupScreen} testID="wallet-preparation">
         <AppHeader leading={<IconButton icon="back" label="Sign out" onPress={() => void wallet.logout()} />} title="Setting up wallet" />
         <View style={styles.setupContent}>
           <View style={styles.setupLoadingHeader}>
             <View style={styles.setupLoadingOrb}>
-              {failed ? <IconGlyph color={colors.dangerText} name="alert" size={28} /> : <ActivityIndicator color={colors.actionPrimary} size="large" />}
+              <IconGlyph color={colors.dangerText} name="alert" size={28} />
             </View>
             <View style={styles.setupLoadingCopy}>
               <AppText variant="overline">Wallet setup</AppText>
@@ -486,39 +418,14 @@ export default function HomeScreen() {
               <AppText tone="secondary">{failed ? 'We couldn’t restore your wallet safely. Your funds were not moved.' : 'We’re setting up your wallet so you can send and receive USDC.'}</AppText>
             </View>
           </View>
-          {!failed ? (
-            <>
-              <View style={styles.setupLoadingTrack}>
-                <View style={styles.setupLoadingTrackFill} />
-              </View>
-            <View style={styles.setupLoadingStatusRow}>
-              <View style={styles.setupLoadingStatusDot} />
-              <AppText tone="secondary" variant="caption">
-                {currentSetupLabel}
-              </AppText>
-            </View>
-            </>
-          ) : null}
         </View>
-        {loadingPresentation ? null : (
-          setupError ? (
-            <InlineAlert
-              message={setupError}
-              title="Account setup detail"
-              tone="danger"
-            />
-          ) : null
-        )}
+        {setupError ? <InlineAlert message={setupError} title="Account setup detail" tone="danger" /> : null}
         <View style={styles.flexSpacer} />
-        {failed ? (
-          <>
-            {wallet.status === 'error' ? (
-              <Button label="Sign out and try again" onPress={() => void wallet.logout()} />
-            ) : (
-              <Button label="Try again" onPress={wallet.retrySessionExchange} />
-            )}
-          </>
-        ) : null}
+        {wallet.status === 'error' ? (
+          <Button label="Sign out and try again" onPress={() => void wallet.logout()} />
+        ) : (
+          <Button label="Try again" onPress={wallet.retrySessionExchange} />
+        )}
       </AppScreen>
     );
   }
@@ -614,7 +521,6 @@ export default function HomeScreen() {
 
       {showRefund ? (
         <>
-          <InlineAlert message="A payment expired. You can refund it now." tone="warning" />
           <GlassCard style={styles.refundCard}>
             <View style={styles.refundHeading}>
               <View style={[styles.iconBadge, styles.refundIcon]}><IconGlyph color={colors.warningText} name="alert" size={22} /></View>
@@ -720,31 +626,12 @@ const styles = StyleSheet.create({
   splashProgress: { width: 108, height: 6, marginLeft: -1, marginTop: -1, borderRadius: radius.pill, backgroundColor: colors.actionPrimary },
   setupContent: { gap: spacing[12] },
   setupScreen: { paddingBottom: layout.tabBarContentInset },
+  setupHero: { gap: spacing[12] },
+  setupStatusCard: { minHeight: 76, padding: spacing[16], flexDirection: 'row', alignItems: 'center', gap: spacing[12] },
+  setupLeaveCopy: { textAlign: 'center' },
   setupLoadingCopy: { flex: 1, minWidth: 0, gap: spacing[8] },
-  setupLoadingDot: { width: 10, height: 10, borderRadius: radius.pill, backgroundColor: colors.actionPrimary },
   setupLoadingHeader: { flexDirection: 'row', alignItems: 'center', gap: spacing[16] },
   setupLoadingOrb: { width: 72, height: 72, borderRadius: radius.card, backgroundColor: colors.actionSoft, alignItems: 'center', justifyContent: 'center', ...elevation.card },
-  setupLoadingPill: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], paddingHorizontal: spacing[8], height: 26, borderRadius: radius.pill, backgroundColor: colors.actionSoft },
-  setupLoadingPillText: { color: colors.actionPrimary },
-  setupLoadingTrack: { height: 8, borderRadius: radius.pill, overflow: 'hidden', backgroundColor: colors.actionSoft, borderWidth: 1, borderColor: colors.border },
-  setupLoadingTrackFill: { width: '58%', height: '100%', borderRadius: radius.pill, backgroundColor: colors.actionPrimary },
-  setupLoadingStatusRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[8] },
-  setupLoadingStatusDot: { width: 8, height: 8, borderRadius: radius.pill, backgroundColor: colors.actionPrimary },
-  setupStep: { width: '100%', minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing[12] },
-  setupStepMarker: { width: 44, height: 44, borderRadius: radius.control, backgroundColor: colors.actionSoft, alignItems: 'center', justifyContent: 'center' },
-  setupStepMarkerCompleted: { backgroundColor: colors.actionSoft },
-  setupStepMarkerCurrent: { backgroundColor: colors.actionSoft },
-  setupStepMarkerError: { backgroundColor: colors.dangerTint },
-  setupStepHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[8] },
-  setupStepLabelLoading: { color: colors.textSecondary },
-  setupStepLoadingCopy: { gap: spacing[8], marginTop: spacing[4] },
-  setupStepLoadingDot: { width: 10, height: 10, borderRadius: radius.pill, backgroundColor: colors.actionPrimary },
-  setupStepLoadingLineLong: { width: '72%', height: 12, borderRadius: radius.pill, backgroundColor: colors.actionSoft },
-  setupStepLoadingLineShort: { width: '46%', height: 10, borderRadius: radius.pill, backgroundColor: colors.actionSoft },
-  setupStepLoadingPill: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], paddingHorizontal: spacing[8], height: 26, borderRadius: radius.pill, backgroundColor: colors.actionSoft },
-  setupStepLoadingPillText: { color: colors.actionPrimary },
-  setupStepCard: {},
-  setupSteps: { width: '100%', gap: spacing[16] },
   terms: { textAlign: 'center' },
   walletHero: { width: 84, height: 84, borderRadius: radius.card, backgroundColor: colors.surfaceCardStrong, alignItems: 'center', justifyContent: 'center', ...elevation.card },
 });
