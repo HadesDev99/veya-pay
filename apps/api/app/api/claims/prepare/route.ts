@@ -56,25 +56,8 @@ export async function POST(request: NextRequest) {
 
     const emailBlindIndex = await blindIndex(canonicalEmail);
 
-    const existingVerifiedAlias = await prisma.alias.findFirst({
-      where: {
-        type: AliasType.email,
-        blindIndex: emailBlindIndex,
-        verifiedAt: { not: null },
-        revokedAt: null,
-      },
-      select: { id: true },
-    });
-    if (existingVerifiedAlias) {
-      return NextResponse.json(
-        {
-          error:
-            "This email is verified for a VeyaPay account — use a direct transfer (@username); this flow does not have a UI yet.",
-        },
-        { status: 409 },
-      );
-    }
-
+    // An email claim is valid even when the address already has a username;
+    // the recipient still needs the invitation verification and wallet proof.
     const claimId = randomClaimId();
     const expiresAt = new Date(Date.now() + CLAIM_TTL_HOURS * 60 * 60 * 1000);
     const encryptedAlias = await encryptAlias(canonicalEmail);
